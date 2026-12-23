@@ -1,110 +1,80 @@
-# RosterIQ — Complete \$0 Setup Guide (GitHub Pages + Yahoo + Phone & Mac)
+# RosterIQ — 100% GitHub-Only \$0 Setup Guide (Phone & Mac)
 
-Everything runs **100% free (no credit card required)** and is **strictly read-only** (`fspt-r` scope — RosterIQ can never modify your Yahoo lineup or drop players).
+**Zero Cloudflare. Zero Vercel. Zero local server.**
+Everything runs **100% free on GitHub** (GitHub Pages + GitHub Actions + a Private GitHub Gist) with strictly read-only (`fspt-r`) Yahoo access.
 
 ---
 
-## Step 1: Push to GitHub & Enable GitHub Pages (2 minutes)
+## Step 1: Push to GitHub & Fix the White Screen (Enable GitHub Actions Pages)
 
-1. Create a new repository on GitHub (e.g., `FanSportsApp`).
-2. Push this project to the `main` branch:
+> **Why was it a white screen?** If GitHub Pages is set to *"Deploy from a branch (`main`)"*, GitHub serves the raw unbuilt `index.html`. Switching **Source** to **GitHub Actions** runs Vite to build the app into `dist/` and deploys it cleanly.
+
+1. Push all files (including the hidden `.github/` workflows folder!) from Terminal:
    ```bash
+   cd /Users/barnetjd/FanSportsApp
    git init
    git add .
-   git commit -m "Initial RosterIQ fantasy app"
+   git commit -m "RosterIQ 100% GitHub-only Yahoo Fantasy app"
    git branch -M main
-   git remote add origin https://github.com/<YOUR_GITHUB_USERNAME>/FanSportsApp.git
-   git push -u origin main
+   git remote add origin https://github.com/barnettjr/FanSportsApp.git
+   git push -u origin main --force
    ```
-3. On GitHub, go to **Settings → Pages → Build and deployment → Source** and choose **GitHub Actions**.
-4. The included `.github/workflows/deploy.yml` runs tests, builds the app, and publishes it to:
-   ```
-   https://<YOUR_GITHUB_USERNAME>.github.io/FanSportsApp/
-   ```
+2. On GitHub, go to **Settings → Pages → Build and deployment → Source** and select **GitHub Actions** (NOT "Deploy from a branch").
+3. Open the **Actions** tab → wait ~45 seconds for **Deploy to GitHub Pages** to turn green (or click **Run workflow**).
+4. Open `https://barnettjr.github.io/FanSportsApp/` — the full app will load immediately in Demo Mode!
 
 ---
 
-## Step 2: Deploy Your Free Read-Only Yahoo Proxy on Cloudflare Workers (3 minutes)
+## Step 2: Create a Free GitHub Personal Access Token & Private Sync Gist (2 minutes)
 
-Yahoo's Fantasy API blocks direct browser CORS requests and requires a server-side OAuth `Client Secret`. The tiny proxy in `worker/src/index.ts` handles this for **\$0** on Cloudflare's free tier (100,000 requests/day; personal usage is ~50–150/day).
+Your synced Yahoo rosters, scores, tokens, and personal notes are stored in a **Secret (Private) GitHub Gist** — completely private even though your GitHub Pages repo is public.
 
-1. Create a free account at [dash.cloudflare.com](https://dash.cloudflare.com) (no credit card required for Workers free tier).
-2. In your terminal inside `/Users/barnetjd/FanSportsApp/worker`:
-   ```bash
-   cd worker
-   npx wrangler login
-   npx wrangler deploy
-   ```
-3. Note your deployed Worker URL, e.g.:
-   ```
-   https://rosteriq-yahoo-proxy.<your-subdomain>.workers.dev
-   ```
+1. Open [Create GitHub Token (pre-selected scopes)](https://github.com/settings/tokens/new?description=RosterIQ+Fantasy+Sync&scopes=gist,workflow)
+   - Make sure **`gist`** and **`workflow`** are checked.
+   - Click **Generate token** and copy it (`ghp_...`).
+2. Open `https://barnettjr.github.io/FanSportsApp/` → tap **Connect Yahoo** (Sync Settings).
+3. Paste your GitHub Token and click **Create Private Gist** — it creates your private Gist automatically and fills in the **Private Sync Gist ID**. Copy that Gist ID!
 
 ---
 
 ## Step 3: Create Your Free Yahoo Developer App (2 minutes)
 
-1. Go to [developer.yahoo.com/apps/create/](https://developer.yahoo.com/apps/create/) and sign in with your Yahoo account.
+1. Go to [developer.yahoo.com/apps/create/](https://developer.yahoo.com/apps/create/) and sign in with Yahoo.
 2. Fill in:
    - **Application Name:** `RosterIQ Personal`
    - **Application Type:** `Web Application`
-   - **Homepage URL:** `https://<YOUR_GITHUB_USERNAME>.github.io/FanSportsApp/`
-   - **Redirect URI(s):** `https://rosteriq-yahoo-proxy.<your-subdomain>.workers.dev/auth/callback`
-     *(If also testing locally, you can add `http://localhost:8787/auth/callback` too.)*
+   - **Homepage URL:** `https://barnettjr.github.io/FanSportsApp/`
+   - **Redirect URI(s):** `https://barnettjr.github.io/FanSportsApp/`
    - **API Permissions:** Check **Fantasy Sports** → select **Read** (`fspt-r`).
 3. Click **Create App** and copy your **Client ID** and **Client Secret**.
-4. Store them securely as Cloudflare Worker secrets (they are never committed to GitHub!):
-   ```bash
-   cd worker
-   npx wrangler secret put YAHOO_CLIENT_ID
-   npx wrangler secret put YAHOO_CLIENT_SECRET
-   ```
-5. *(Recommended)* Restrict CORS to your GitHub Pages origin in `worker/wrangler.toml`:
-   ```toml
-   [vars]
-   ALLOWED_ORIGIN = "https://<YOUR_GITHUB_USERNAME>.github.io"
-   ```
-   Then run `npx wrangler deploy` again.
 
 ---
 
-## Step 4: Optional Free Mac ↔ Phone Cloud Sync for Notes & Keepers (1 minute)
+## Step 4: Add 4 Encrypted Secrets to Your GitHub Repo (1 minute)
 
-Want notes and keeper plans you make on your Mac to show up on your iPhone (and vice versa)? Enable free **Cloudflare KV** on the same Worker:
+On GitHub, go to `https://github.com/barnettjr/FanSportsApp/settings/secrets/actions` → **New repository secret** and add these 4 secrets:
 
-1. Run:
-   ```bash
-   cd worker
-   npx wrangler kv namespace create USER_STATE
-   ```
-2. Copy the returned `id`, uncomment the `[[kv_namespaces]]` section in `worker/wrangler.toml`, and paste the `id`.
-3. Set a personal passphrase so only you can read/write your notes:
-   ```bash
-   npx wrangler secret put SYNC_PASSPHRASE
-   npx wrangler deploy
-   ```
-4. In RosterIQ → **Connect Yahoo / Sync Settings**, enter that same passphrase and tap **Push** / **Pull**.
+| Secret Name | Value |
+|---|---|
+| `YAHOO_CLIENT_ID` | Your Yahoo App Client ID |
+| `YAHOO_CLIENT_SECRET` | Your Yahoo App Client Secret *(never leaves GitHub Actions!)* |
+| `SYNC_GIST_ID` | The Private Sync Gist ID created in Step 2 |
+| `GIST_PAT` | Your GitHub Token (`ghp_...`) from Step 2 |
 
 ---
 
-## Step 5: Connect & Add to Your Phone Home Screen
+## Step 5: One-Time Yahoo Sign-In (Works From Phone or Mac!)
 
-1. Open `https://<YOUR_GITHUB_USERNAME>.github.io/FanSportsApp/` on your Mac or iPhone/Android.
-2. Tap **Connect Yahoo** → paste your Worker URL → tap **Test Proxy Connection** → tap **Sign In with Yahoo**.
-3. Yahoo redirects you right back and automatically pulls all your active **MLB & NFL** leagues, every team's roster, standings, live matchup scoreboard, and top available free agents!
-4. **Install on iPhone (Safari):** Tap the **Share** button → **Add to Home Screen**.
-   **Install on Android (Chrome):** Tap the menu `⋮` → **Install App / Add to Home screen**.
+1. In `https://barnettjr.github.io/FanSportsApp/` → **Connect Yahoo**, paste your **Yahoo Client ID** (public) and click **Save Settings**.
+2. Click **Sign In with Yahoo (Read-Only)**.
+3. Approve read-only access on Yahoo — it redirects you straight back to RosterIQ, triggers GitHub Actions automatically, saves your refresh token securely inside your **private Gist**, and loads all your live **MLB & NFL** leagues within ~30 seconds!
+4. From then on:
+   - **Auto-Sync:** GitHub Actions refreshes your scores, rosters, standings, and free agents automatically **every 20 minutes**.
+   - **On-Demand Refresh:** Tap **Sync Yahoo** anytime on your iPhone or Mac to trigger a fresh pull (~30s).
+   - **Mac ↔ Phone Notes & Keepers:** On your other device, open `https://barnettjr.github.io/FanSportsApp/`, enter the same GitHub Token + Private Gist ID once, and tap **Pull From GitHub**!
 
 ---
 
-## Alternative: Local-Only Proxy (Zero Cloudflare Account)
-
-If you just want to run live Yahoo sync on your Mac without creating a Cloudflare account:
-```bash
-# Terminal 1: Start local read-only proxy on http://localhost:8787
-YAHOO_CLIENT_ID="your_id" YAHOO_CLIENT_SECRET="your_secret" npm run proxy
-
-# Terminal 2: Start RosterIQ dev server
-npm run dev
-```
-Set Proxy URL to `http://localhost:8787` in **Sync Settings** (and make sure `http://localhost:8787/auth/callback` is listed as a Redirect URI in your Yahoo Developer App).
+## Add to Your Phone Home Screen (PWA)
+* **iPhone (Safari):** Open `https://barnettjr.github.io/FanSportsApp/` → tap **Share** → **Add to Home Screen**.
+* **Android (Chrome):** Tap menu `⋮` → **Install App / Add to Home screen**.
