@@ -17,10 +17,10 @@
 const YAHOO_TOKEN_URL = 'https://api.login.yahoo.com/oauth2/get_token';
 const YAHOO_FANTASY_BASE = 'https://fantasysports.yahooapis.com/fantasy/v2';
 
-const CLIENT_ID = process.env.YAHOO_CLIENT_ID || '';
-const CLIENT_SECRET = process.env.YAHOO_CLIENT_SECRET || '';
-const GIST_ID = process.env.SYNC_GIST_ID || '';
-const GIST_PAT = process.env.GIST_PAT || '';
+const CLIENT_ID = (process.env.YAHOO_CLIENT_ID || '').trim();
+const CLIENT_SECRET = (process.env.YAHOO_CLIENT_SECRET || '').trim();
+const GIST_ID = (process.env.SYNC_GIST_ID || '').trim();
+const GIST_PAT = (process.env.GIST_PAT || '').trim();
 const AUTH_CODE = (process.env.YAHOO_AUTH_CODE || '').trim();
 const REDIRECT_URI = (process.env.YAHOO_REDIRECT_URI || 'oob').trim();
 
@@ -140,7 +140,13 @@ async function getValidYahooTokens(gist) {
     });
   }
 
-  // Case 2: Existing refresh token in private Gist
+  // Case 2: Reuse cached access token if it still has >2 minutes remaining
+  if (savedTokens?.access_token && savedTokens?.expires_at && Date.now() < savedTokens.expires_at - 120_000) {
+    console.log('Reusing valid cached Yahoo access token...');
+    return savedTokens;
+  }
+
+  // Case 3: Refresh expired access token using stored refresh token
   if (!savedTokens?.refresh_token) {
     console.log('No Yahoo refresh token saved yet. Authorize Yahoo in RosterIQ Sync Settings first.');
     return null;
@@ -150,12 +156,12 @@ async function getValidYahooTokens(gist) {
   const refreshed = await exchangeYahooToken({
     grant_type: 'refresh_token',
     refresh_token: savedTokens.refresh_token,
-    redirect_uri: savedTokens.redirect_uri || REDIRECT_URI,
   });
 
   return {
     ...refreshed,
     refresh_token: refreshed.refresh_token || savedTokens.refresh_token,
+    redirect_uri: savedTokens.redirect_uri || REDIRECT_URI,
   };
 }
 
@@ -513,7 +519,12 @@ async function main() {
     'yahoo-tokens.json': { content: JSON.stringify(tokens, null, 2) },
   });
 
-  // Diagnostic check: test public Fantasy game metadata endpoint vs OpenID userinfo
+  // Diagnostic check: test OpenID userinfo + public Fantasy game metadata
+  const userInfoRes = await fetch('https://api.login.yahoo.com/openid/v1/userinfo', {
+    headers: { Authorization: `Bearer ${tokens.access_token}` },
+  });
+  console.log(`Diagnostic GET /openid/v1/userinfo -> HTTP ${userInfoRes.status}`);
+
   const publicGameRes = await fetch(`${YAHOO_FANTASY_BASE}/game/mlb?format=json`, {
     headers: { Authorization: `Bearer ${tokens.access_token}`, Accept: 'application/json' },
   });
