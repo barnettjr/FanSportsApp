@@ -108,6 +108,9 @@ async function exchangeYahooToken(params) {
   if (!res.ok || !data.access_token) {
     throw new Error(`Yahoo OAuth error (${res.status}): ${data.error_description || data.error || 'Token request failed'}`);
   }
+  console.log(
+    `Yahoo OAuth token OK — token_type=${data.token_type || 'unknown'}, scope=${data.scope || '(not returned)'}, keys=[${Object.keys(data).filter((k) => !k.includes('token')).join(', ')}]`
+  );
   return {
     access_token: data.access_token,
     refresh_token: data.refresh_token,
@@ -509,6 +512,16 @@ async function main() {
   await patchGist({
     'yahoo-tokens.json': { content: JSON.stringify(tokens, null, 2) },
   });
+
+  // Diagnostic check: test public Fantasy game metadata endpoint vs OpenID userinfo
+  const publicGameRes = await fetch(`${YAHOO_FANTASY_BASE}/game/mlb?format=json`, {
+    headers: { Authorization: `Bearer ${tokens.access_token}`, Accept: 'application/json' },
+  });
+  console.log(`Diagnostic GET /fantasy/v2/game/mlb -> HTTP ${publicGameRes.status}`);
+  if (!publicGameRes.ok) {
+    const diagText = await publicGameRes.text().catch(() => '');
+    console.log(`Diagnostic /game/mlb body: ${diagText.slice(0, 400)}`);
+  }
 
   console.log('Fetching MLB & NFL leagues from Yahoo Fantasy API (read-only)...');
   let discovery;
