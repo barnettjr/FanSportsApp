@@ -186,7 +186,7 @@ async function yahooGet(accessToken, path) {
   });
   if (!res.ok) {
     const text = await res.text().catch(() => '');
-    throw new Error(`Yahoo API GET ${path} failed (${res.status}): ${text.slice(0, 140)}`);
+    throw new Error(`Yahoo API GET ${path} failed (${res.status}): ${text.slice(0, 800)}`);
   }
   return res.json();
 }
@@ -505,8 +505,19 @@ async function main() {
     process.exit(0);
   }
 
+  // Save valid tokens immediately so refresh_token is preserved even if a later query fails
+  await patchGist({
+    'yahoo-tokens.json': { content: JSON.stringify(tokens, null, 2) },
+  });
+
   console.log('Fetching MLB & NFL leagues from Yahoo Fantasy API (read-only)...');
-  const discovery = await yahooGet(tokens.access_token, 'users;use_login=1/games;game_codes=mlb,nfl/leagues');
+  let discovery;
+  try {
+    discovery = await yahooGet(tokens.access_token, 'users;use_login=1/games;game_codes=mlb,nfl/leagues');
+  } catch (err) {
+    console.warn('Filtered game_codes query failed, trying all games discovery...', err instanceof Error ? err.message : err);
+    discovery = await yahooGet(tokens.access_token, 'users;use_login=1/games/leagues');
+  }
   const usersArr = yahooArray(discovery.fantasy_content?.users);
   const gamesArr = yahooArray(usersArr[0]?.user?.[1]?.games);
 
