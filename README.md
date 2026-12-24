@@ -1,19 +1,20 @@
-# RosterIQ — Personal MLB Fantasy Command Center
+# RosterIQ v2.2.0 — Personal MLB Keeper & Dynasty Command Center
 
-A **\$0/month**, single-file (`index.html`) **MLB-only** fantasy baseball companion app built for **GitHub Pages**, Mac, and Phone ("Add to Home Screen").
+A **\$0/month**, zero-build static web app built for **GitHub Pages**, Mac, and Phone ("Add to Home Screen").
+
+## Project Structure
+- `index.html` — Clean HTML shell with version metadata (`v2.2.0`) and cache-busted asset links
+- `styles.css` — Human-readable, touch-friendly mobile-first stylesheet (dark & light mode)
+- `js/engine.js` — MLB multi-source loader, 2027 projections, prospects, ECR, position scarcity, dynasty values, trade engine & newest-wins Google Drive auto-sync
+- `js/app.js` — App context & all React UI views
+- `js/vendor.js` — Bundled React 19, ReactDOM & Lucide icons runtime
+- `CHANGELOG.md` — Version history
 
 ## Key Features
-- **2027 Projections & Live MLB Stats (`statsapi.mlb.com`):** Switch anytime between **2027 Proj** (age-adjusted, mean-regressed 2027 stat projections for every MLB player + top prospects) and live official MLB season stats (~1,500+ players) directly in your browser — zero API key, zero backend.
-- **Top MLB Prospects & Dynasty Rankings:** Includes 56 curated top MLB prospects (with Prospect Rank, FV grade, ETA, and 2027 projected stats) merged seamlessly into the player pool, plus 1–100 **Dynasty Values & Rankings** across every MLB player and prospect.
-- **2027 Draft Planner:** Snake or linear round-by-round draft board with automatic Keeper round locking, Next Pick Advisor (Dynasty Value + category needs), Target Queue, Taken tracking, and 1-click sync to your roster.
-- **3 Ways to Import & Maintain Rosters:**
-  1. **CSV / Spreadsheet / Text Paste Import** (auto-matches names & keeper rounds to live MLB players)
-  2. **Screenshot OCR Scanner** (upload or `Cmd+V` paste any Yahoo roster screenshot — scanned privately in your browser via Tesseract.js)
-  3. **Manual Shifting** (search any MLB player to add, or 1-click shift players between teams / drop to Free Agents)
-- **Live H2H Categories Scoreboard:** Pick your weekly opponent and Mon–Sun date range to pull live official MLB box-score stats for both rosters, highlighting flippable **Swing Categories**.
-- **Free Agent & Waiver Advisor:** Every unrostered MLB player automatically becomes your live Free Agent pool — ranked by Team Fit & Swing Categories, paired with drop candidates and 1-click Add/Swap.
-- **Keeper Planner:** Draft Round Cost, Auction Salary (`$`), or Flat Count rules with Surplus Value rankings, round-conflict warnings, inline edits, and 1-click **Auto-Pick Optimal Keepers**.
-- **Trade Lab:** Proposed & hypothetical Trade Analyzer (with draft picks, category deltas for both teams, keeper surplus, copyable pitch, and 1-click **Execute Trade**) + league-wide **Auto Trade Finder**.
-- **Google Drive Sync (Mac ↔ Phone):** Sync your league, rosters, keepers, trade scenarios, and player notes across devices using your own Google Drive (`rosteriq-mlb-league.json`).
+- **2027 Projections & Multi-Source Live MLB Stats (`statsapi.mlb.com`):** Pulls current season, prior season (2-year baseline), and MLB fielding splits (Yahoo 5-GS / 10-G multi-position eligibility) each session — zero API key, zero backend.
+- **Top MLB Prospects, 2027 ECR & Dynasty Rankings:** Includes 56 curated top MLB prospects, 2027 Expert Consensus Rankings (ECR), Position Scarcity (VORP), and 1–100 Dynasty Values.
+- **2027 Draft Planner & Custom Cheat Sheet:** Positional ADP target boards, league-wide keeper tracking (yours + rival teams), post-keeper projected stats & weak/strong category needs, and a customizable drag/rank Cheat Sheet.
+- **Player Detail Cards:** Live year-by-year Historical MLB Stats table (`2027*` projected row included) and a clickable **Injury Risk** chip showing official MLB IL history & estimated games missed.
+- **Always-On Newest-Wins Auto-Sync (Mac ↔ Phone):** Automatically syncs on load, tab focus, and whenever notes or changes are made via Google Drive (`rosteriq-mlb-league.json`) — the newest data always wins.
 
-See [SETUP.md](./SETUP.md) for the 2-minute Google Drive sync setup.
+See [SETUP.md](./SETUP.md) for the 2-minute Google Drive sync setup and [CHANGELOG.md](./CHANGELOG.md) for release notes.

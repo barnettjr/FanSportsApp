@@ -1,12 +1,12 @@
-# RosterIQ MLB — \$0 Hosting & Google Drive Sync Setup
+# RosterIQ MLB v2.2.0 — \$0 Hosting & Google Drive Auto-Sync Setup
 
-No Yahoo API. No Cloudflare. No GitHub Actions. No `npm`. **Just one `index.html` file.**
+No Yahoo API. No Cloudflare. No GitHub Actions. No `npm` build step. Just clean static files (`index.html`, `styles.css`, and `js/`).
 
 ---
 
 ## Step 1: Host on GitHub Pages (15 seconds)
 
-1. Upload **`index.html`** to the root of `https://github.com/barnettjr/FanSportsApp` (you can delete any old `scripts/` or `.github/` folders on GitHub — they aren't needed anymore).
+1. Push **`index.html`**, **`styles.css`**, and the **`js/`** folder (`vendor.js`, `engine.js`, `app.js`) to the root of `https://github.com/barnettjr/FanSportsApp`.
 2. Under **Settings → Pages**, keep **Source** on **Deploy from a branch** → **`main`** → **`/ (root)`**.
 3. Open `https://barnettjr.github.io/FanSportsApp/` — live MLB stats load automatically right away!
 

@@ -1,0 +1,1377 @@
+/**
+ * RosterIQ Core Engine (v2.2.0 • 2026-12-24)
+ * ---------------------------------------------------------------------------
+ * - Multi-source live MLB Stats API loader (current + prior season + fielding)
+ * - 2027 Multi-Year Projections & Top 56 MLB Prospects Pool
+ * - 2027 Expert Consensus Rankings (ECR), Position Scarcity & Dynasty Values
+ * - Keeper Core Analysis, Free Agent Advisor & 4-Pillar Trade Analyzer
+ * - Newest-Wins Persistent-Token Google Drive Auto-Sync & Local Storage
+ */
+
+const APP_VERSION = "2.2.0";
+const APP_BUILD_DATE = "2026-12-24";
+
+const _n="https://statsapi.mlb.com/api/v1",
+eo=[{
+  key:"R", label:"Runs", group:"batting", higherIsBetter:!0
+},
+{
+  key:"HR", label:"Home Runs", group:"batting", higherIsBetter:!0
+},
+{
+  key:"RBI", label:"RBI", group:"batting", higherIsBetter:!0
+},
+{
+  key:"SB", label:"Stolen Bases", group:"batting", higherIsBetter:!0
+},
+{
+  key:"AVG", label:"Batting Avg", group:"batting", higherIsBetter:!0, isRate:!0, decimals:3
+},
+{
+  key:"OPS", label:"OPS", group:"batting", higherIsBetter:!0, isRate:!0, decimals:3
+},
+{
+  key:"OBP", label:"OBP", group:"batting", higherIsBetter:!0, isRate:!0, decimals:3
+},
+{
+  key:"SLG", label:"SLG", group:"batting", higherIsBetter:!0, isRate:!0, decimals:3
+},
+{
+  key:"H", label:"Hits", group:"batting", higherIsBetter:!0
+},
+{
+  key:"BB", label:"Walks", group:"batting", higherIsBetter:!0
+},
+{
+  key:"W", label:"Wins", group:"pitching", higherIsBetter:!0
+},
+{
+  key:"QS", label:"Quality Starts (est)", group:"pitching", higherIsBetter:!0
+},
+{
+  key:"SV", label:"Saves", group:"pitching", higherIsBetter:!0
+},
+{
+  key:"HLD", label:"Holds", group:"pitching", higherIsBetter:!0
+},
+{
+  key:"SVH", label:"Saves + Holds", group:"pitching", higherIsBetter:!0
+},
+{
+  key:"K", label:"Strikeouts", group:"pitching", higherIsBetter:!0
+},
+{
+  key:"ERA", label:"ERA", group:"pitching", higherIsBetter:!1, isRate:!0, decimals:2
+},
+{
+  key:"WHIP", label:"WHIP", group:"pitching", higherIsBetter:!1, isRate:!0, decimals:2
+}],
+bp=["R",
+"HR",
+"RBI",
+"SB",
+"AVG",
+"OPS",
+"W",
+"QS",
+"SV",
+"K",
+"ERA",
+"WHIP"];
+function Te(o) {
+  if(typeof o=="number")return Number.isFinite(o)?o:0;
+  if(typeof o=="string") {
+    const y=o.trim();
+    if(!y||y.includes("---")||y==="-.--")return 0;
+    const f=Number(y);
+    return Number.isFinite(f)?f:0
+  }
+  return 0
+}
+function $h(o) {
+  const y=String(o??"0").trim(), [f, r]=y.split("."), S=Number(f)||0, T=Number(r)||0;
+  return S+(T===1?1/3:T===2?2/3:T/10)
+}
+function Hh(o) {
+  if(!o)return"Util";
+  const y=o.toUpperCase();
+  return y==="LF"||y==="CF"||y==="RF"?"OF":y==="DH"||y==="TWP"?"Util":y
+}
+function Ih(o, y, f) {
+  if(o<=0||y<6)return 0;
+  const r=y/o;
+  if(r<4.3)return Math.round(o*.15);
+  const S=Math.min(1, Math.max(.15, (r-4)/2.25)), T=Math.min(1, Math.max(.2, (5.4-f)/2.4));
+  return Math.max(0, Math.min(o, Math.round(o*S*(.45+.55*T))))
+}
+async function xp(o) {
+  const y=new Date().getFullYear();
+  let f=o||y;
+  const r=await fetch(`${_n}/teams?sportId=1`);
+  if(!r.ok)throw new Error(`MLB Stats API unavailable (HTTP ${r.status})`);
+  const S=await r.json(), T=new Map;
+  for(const d of S.teams??[])T.set(d.id, {abbr:d.abbreviation,name:d.name});
+  const B=async d=> {
+    const pd=d-1;
+    const[h, p, w, fl, ph, pp]=await Promise.all([fetch(`${_n}/stats?stats=season&group=hitting&season=${d}&playerPool=ALL&limit=2000`), fetch(`${_n}/stats?stats=season&group=pitching&season=${d}&playerPool=ALL&limit=2000`), fetch(`${_n}/sports/1/players?season=${d}`), fetch(`${_n}/stats?stats=season&group=fielding&season=${d}&playerPool=ALL&limit=4000`), fetch(`${_n}/stats?stats=season&group=hitting&season=${pd}&playerPool=ALL&limit=2000`).catch(()=>({ok:!1})), fetch(`${_n}/stats?stats=season&group=pitching&season=${pd}&playerPool=ALL&limit=2000`).catch(()=>({ok:!1}))]), [H, U, j, FL, PH, PP]=await Promise.all([h.ok?h.json():{stats:[]}, p.ok?p.json():{stats:[]}, w.ok?w.json():{people:[]}, fl.ok?fl.json():{stats:[]}, ph.ok?ph.json():{stats:[]}, pp.ok?pp.json():{stats:[]}]), O=H?.stats?.[0]?.splits??[], J=U?.stats?.[0]?.splits??[], $=j?.people??[], FS=FL?.stats?.[0]?.splits??[], PO=PH?.stats?.[0]?.splits??[], PJ=PP?.stats?.[0]?.splits??[];
+    return {
+      hitSplits:O, pitchSplits:J, directory:$, fieldSplits:FS, prevHitSplits:PO, prevPitchSplits:PJ, prevSeason:pd
+    }
+  };
+  let A=await B(f);
+  !o&&A.hitSplits.length<40&&f>2020&&(f=f-1, A=await B(f));
+  const _=new Map;
+  for(const d of A.directory) {
+    if(!d.id||!d.fullName)continue;
+    const h=d.currentTeam?.id?T.get(d.currentTeam.id):void 0, p=d.primaryPosition?.abbreviation, w=p==="P"||d.primaryPosition?.type==="Pitcher", H=w?"SP":Hh(p);
+    _.set(d.id, {
+      id:d.id, name:d.fullName, proTeam:h?.abbr||"FA", proTeamName:h?.name||d.currentTeam?.name||"Free Agent", positions:[H], age:d.currentAge, batsThrows:d.batSide?.code&&d.pitchHand?.code?`${d.batSide.code}/${d.pitchHand.code}`:void 0, isPitcher:w, isHitter:!w||p==="TWP", stats:{}, recentStats:{}, volume:{ab:0,pa:0,ip:0,gs:0,gp:0}
+    })
+  }
+  for(const d of A.hitSplits) {
+    const h=d.player?.id, p=d.player?.fullName;
+    if(!h||!p||!d.stat)continue;
+    const w=Te(d.stat.atBats), H=Te(d.stat.plateAppearances), U=d.position?.abbreviation;
+    if(U==="P"&&H<20)continue;
+    const j=d.team?.id?T.get(d.team.id):void 0, O=_.get(h), J=Hh(U), $= {
+      R:Te(d.stat.runs), H:Te(d.stat.hits), HR:Te(d.stat.homeRuns), RBI:Te(d.stat.rbi), SB:Te(d.stat.stolenBases), BB:Te(d.stat.baseOnBalls), AVG:Te(d.stat.avg), OBP:Te(d.stat.obp), SLG:Te(d.stat.slg), OPS:Te(d.stat.ops)
+    };
+    if(O) {
+      if(O.proTeam=j?.abbr||O.proTeam, O.proTeamName=j?.name||d.team?.name||O.proTeamName, O.isHitter=!0, U&&U!=="P") {
+        const k=new Set(O.positions.filter(ue=>ue!=="Util"||J==="Util"));
+        k.add(J), O.positions=Array.from(k)
+      }
+      O.age=Te(d.stat.age)||O.age, O.stats= {
+        ...O.stats, ...$
+      }, O.volume.ab=w, O.volume.pa=H, O.volume.gp=Math.max(O.volume.gp, Te(d.stat.gamesPlayed))
+    }else _.set(h, {
+      id:h, name:p, proTeam:j?.abbr||"MLB", proTeamName:j?.name||d.team?.name||"MLB", positions:[J], age:Te(d.stat.age)||void 0, isPitcher:!1, isHitter:!0, stats:$, recentStats:{}, volume:{ab:w,pa:H,ip:0,gs:0,gp:Te(d.stat.gamesPlayed)}
+    })
+  }
+  for(const d of A.pitchSplits) {
+    const h=d.player?.id, p=d.player?.fullName;
+    if(!h||!p||!d.stat)continue;
+    const w=$h(d.stat.inningsPitched), H=Te(d.stat.gamesStarted), U=Te(d.stat.gamesPlayed), j=d.position?.abbreviation;
+    if(j&&j!=="P"&&j!=="TWP"&&w<5)continue;
+    const O=Te(d.stat.saves), J=Te(d.stat.holds), $=Te(d.stat.era), k=Te(d.stat.whip), ue=H>=3||H>0&&H/Math.max(1, U)>=.4, G=ue?"SP":"RP", z= {
+      W:Te(d.stat.wins), QS:ue?Ih(H, w, $):0, SV:O, HLD:J, SVH:O+J, K:Te(d.stat.strikeOuts), ERA:$, WHIP:k
+    }, X=d.team?.id?T.get(d.team.id):void 0, ee=_.get(h);
+    if(ee) {
+      ee.proTeam=X?.abbr||ee.proTeam, ee.proTeamName=X?.name||d.team?.name||ee.proTeamName, ee.isPitcher=!0;
+      const he=ee.positions.filter(be=>be!=="SP"&&be!=="RP"&&be!=="P"), pPos=[];
+      H>=3&&pPos.push("SP");
+      (U-H)>=5&&pPos.push("RP");
+      pPos.length===0&&pPos.push(G);
+      ee.positions=ee.isHitter&&ee.volume.pa>=40?Array.from(new Set([...he, ...pPos])):pPos, ee.age=Te(d.stat.age)||ee.age, ee.stats= {
+        ...ee.stats, ...z
+      }, ee.volume.ip=Number(w.toFixed(1)), ee.volume.gs=H, ee.volume.gp=Math.max(ee.volume.gp, U)
+    }else _.set(h, {
+      id:h, name:p, proTeam:X?.abbr||"MLB", proTeamName:X?.name||d.team?.name||"MLB", positions:[G], age:Te(d.stat.age)||void 0, isPitcher:!0, isHitter:!1, stats:z, recentStats:{}, volume:{ab:0,pa:0,ip:Number(w.toFixed(1)),gs:H,gp:U}
+    })
+  }
+  const fMap=new Map;
+  for(const d of A.fieldSplits??[]) {
+    const h=d.player?.id, pos=Hh(d.position?.abbreviation);
+    if(!h||!pos||pos==="P"||pos==="Util")continue;
+    const gs=Te(d.stat?.gamesStarted??d.stat?.gs), gp=Te(d.stat?.games??d.stat?.gamesPlayed);
+    if(!fMap.has(h))fMap.set(h, new Map);
+    const pm=fMap.get(h), cur=pm.get(pos)|| {
+      gs:0, gp:0
+    };
+    cur.gs+=gs;
+    cur.gp+=gp;
+    pm.set(pos, cur)
+  }
+  for(const[h, pm]of fMap.entries()) {
+    const pl=_.get(h);
+    if(!pl)continue;
+    const elig=[];
+    for(const[pos, cnt]of pm.entries())(cnt.gs>=5||cnt.gp>=10)&&elig.push(pos);
+    if(elig.length>0) {
+      const keepP=pl.positions.filter(x=>x==="SP"||x==="RP");
+      const base=pl.positions.filter(x=>x!=="Util"&&x!=="SP"&&x!=="RP"&&x!=="P");
+      pl.positions=Array.from(new Set([...base, ...elig, ...keepP]))
+    }
+  }
+  const g=Array.from(_.values()).sort((d, h)=> {
+    const p=d.volume.pa+d.volume.ip*3;
+    return h.volume.pa+h.volume.ip*3-p
+  });
+  for(const d of A.prevHitSplits??[]) {
+    const h=d.player?.id;
+    const pl=h?_.get(h):null;
+    if(!pl||!d.stat)continue;
+    const pa=Te(d.stat.plateAppearances), ab=Te(d.stat.atBats);
+    if(pa<20)continue;
+    pl.prevStats= {
+      ...(pl.prevStats||{}), R:Te(d.stat.runs), H:Te(d.stat.hits), HR:Te(d.stat.homeRuns), RBI:Te(d.stat.rbi), SB:Te(d.stat.stolenBases), BB:Te(d.stat.baseOnBalls), AVG:Te(d.stat.avg), OBP:Te(d.stat.obp), SLG:Te(d.stat.slg), OPS:Te(d.stat.ops)
+    };
+    pl.prevVolume= {
+      ...(pl.prevVolume||{pa:0,ab:0,ip:0,gs:0,gp:0}), pa, ab
+    }
+  }
+  for(const d of A.prevPitchSplits??[]) {
+    const h=d.player?.id;
+    const pl=h?_.get(h):null;
+    if(!pl||!d.stat)continue;
+    const ip=$h(d.stat.inningsPitched), gs=Te(d.stat.gamesStarted), gp=Te(d.stat.gamesPlayed);
+    if(ip<5)continue;
+    const era=Te(d.stat.era), whip=Te(d.stat.whip), sv=Te(d.stat.saves), hld=Te(d.stat.holds);
+    pl.prevStats= {
+      ...(pl.prevStats||{}), W:Te(d.stat.wins), SV:sv, HLD:hld, SVH:sv+hld, K:Te(d.stat.strikeOuts), ERA:era, WHIP:whip
+    };
+    pl.prevVolume= {
+      ...(pl.prevVolume||{pa:0,ab:0,ip:0,gs:0,gp:0}), ip:Number(ip.toFixed(1)), gs, gp
+    }
+  }
+  const sources=[`MLB ${f} Stats`, A.prevHitSplits?.length?`MLB ${A.prevSeason} Multi-Yr`:null, A.fieldSplits?.length?"MLB Fielding (Yahoo Pos)":null, "2027 ECR Consensus", "Prospects Pipeline"].filter(Boolean);
+  return {
+    season:f, fetchedAt:new Date().toISOString(), sources, players:g
+  }
+}
+async function Sp(o, y, f) {
+  const[r, S]=await Promise.all([fetch(`${_n}/stats?stats=byDateRange&group=hitting&season=${o}&startDate=${y}&endDate=${f}&playerPool=ALL&limit=1500`), fetch(`${_n}/stats?stats=byDateRange&group=pitching&season=${o}&startDate=${y}&endDate=${f}&playerPool=ALL&limit=1500`)]), [T, B]=await Promise.all([r.ok?r.json():{stats:[]}, S.ok?S.json():{stats:[]}]), A=new Map;
+  for(const _ of T?.stats?.[0]?.splits??[]) {
+    const g=_.player?.id;
+    if(!g||!_.stat)continue;
+    const d=Te(_.stat.atBats), h=A.get(g)?? {
+      stats:{}, ab:0, ip:0
+    };
+    h.ab=d, h.stats= {
+      ...h.stats, R:Te(_.stat.runs), H:Te(_.stat.hits), HR:Te(_.stat.homeRuns), RBI:Te(_.stat.rbi), SB:Te(_.stat.stolenBases), BB:Te(_.stat.baseOnBalls), AVG:Te(_.stat.avg), OBP:Te(_.stat.obp), SLG:Te(_.stat.slg), OPS:Te(_.stat.ops)
+    }, A.set(g, h)
+  }
+  for(const _ of B?.stats?.[0]?.splits??[]) {
+    const g=_.player?.id;
+    if(!g||!_.stat)continue;
+    const d=$h(_.stat.inningsPitched), h=Te(_.stat.gamesStarted), p=Te(_.stat.era), w=Te(_.stat.saves), H=Te(_.stat.holds), U=A.get(g)?? {
+      stats:{}, ab:0, ip:0
+    };
+    U.ip=d, U.stats= {
+      ...U.stats, W:Te(_.stat.wins), QS:h>0?Ih(h, d, p):0, SV:w, HLD:H, SVH:w+H, K:Te(_.stat.strikeOuts), ERA:p, WHIP:Te(_.stat.whip)
+    }, A.set(g, U)
+  }
+  return A
+}
+function mu(o) {
+  return o.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+(jr\.?|sr\.?|ii|iii|iv)\b/gi, "").replace(/[^a-z0-9\s]/gi, " ").replace(/\s+/g, " ").trim().toLowerCase()
+}
+function jp(o) {
+  let y=o.trim();
+  if(/^[A-Za-zÀ-ÿ'\-]+,\s*[A-Za-zÀ-ÿ'\-.]+$/.test(y)) {
+    const[f, r]=y.split(",").map(S=>S.trim());
+    y=`${r} ${f}`
+  }
+  return y=y.replace(/\s*\([^)]*\)\s*/g, " "), y=y.replace(/\s+[A-Za-z]{2,3}\s*[-–]\s*[A-Z0-9,/]+.*$/i, ""), y=y.replace(/\b(DTD|IL10|IL15|IL60|IL|NA|BN|Util|SP|RP|OF|SS|2B|3B|1B|C|DH)\b.*$/g, ""), y.trim()
+}
+function Np(o, y) {
+  const f=o.length, r=y.length;
+  if(f===0)return r;
+  if(r===0)return f;
+  const S=Array.from({length:r+1}, (T, B)=>B);
+  for(let T=1; T<=f; T++) {
+    let B=S[0];
+    S[0]=T;
+    for(let A=1; A<=r; A++) {
+      const _=S[A], g=o[T-1]===y[A-1]?0:1;
+      S[A]=Math.min(S[A]+1, S[A-1]+1, B+g), B=_
+    }
+  }
+  return S[r]
+}
+function Ri(o, y) {
+  const f=jp(o), r=mu(f);
+  if(r.length<4)return null;
+  let S=null;
+  for(const T of y) {
+    const B=mu(T.name);
+    if(B===r)return {
+      player:T, confidence:100
+    };
+    if(r.length>=6&&r.includes(B)&&B.includes(" ")) {
+      (!S||94>S.confidence)&&(S={player:T,confidence:94});
+      continue
+    }
+    const A=B.split(" "), _=r.split(" ");
+    if(A.length>=2&&_.length>=2) {
+      const g=A[A.length-1]===_[_.length-1], d=A[0][0]===_[0][0];
+      if(g&&d&&_[0].length<=2) {
+        (!S||88>S.confidence)&&(S={player:T,confidence:88});
+        continue
+      }
+    }
+    if(Math.abs(B.length-r.length)<=3) {
+      const g=Np(B, r), d=Math.max(B.length, r.length), h=1-g/d;
+      if(h>=.78) {
+        const p=Math.round(h*96);
+        (!S||p>S.confidence)&&(S={player:T,confidence:p})
+      }
+    }
+  }
+  return S&&S.confidence>=76?S:null
+}
+function Tp(o, y) {
+  const f=o.split(/\r?\n/).map(T=>T.trim()).filter(T=>T.length>=4), r=y.map(T=>({p:T,norm:mu(T.name)})).filter(T=>T.norm.includes(" ")), S=new Map;
+  for(const T of f) {
+    const B=mu(T);
+    if(B.length<4)continue;
+    let A=!1;
+    for(const g of r)if(g.norm.length>=6&&B.includes(g.norm)) {
+      const d=S.get(g.p.id);
+      (!d||98>d.confidence)&&S.set(g.p.id, {rawLine:T,player:g.p,confidence:98}), A=!0
+    }
+    if(A)continue;
+    const _=Ri(T, y);
+    if(_&&_.confidence>=80) {
+      const g=S.get(_.player.id);
+      (!g||_.confidence>g.confidence)&&S.set(_.player.id, {rawLine:T,player:_.player,confidence:_.confidence})
+    }
+  }
+  return Array.from(S.values())
+}
+function Mp(o) {
+  const y=new Set(o), f=eo.filter(r=>y.has(r.key));
+  return f.length>0?f:eo.slice(0, 12)
+}
+function ya(o, y) {
+  return o===void 0||Number.isNaN(o)?"—":y.decimals!==void 0?(y.key==="AVG"||y.key==="OBP"||y.key==="SLG"||y.key==="OPS")&&o>0&&o<1?o.toFixed(y.decimals).replace(/^0/, ""):o.toFixed(y.decimals):String(Math.round(o))
+}
+function Bi(o, y, f) {
+  return Math.max(y, Math.min(f, o))
+}
+function Fh(o) {
+  if(o.length===0)return {
+    mean:0, std:1
+  };
+  const y=o.reduce((r, S)=>r+S, 0)/o.length, f=o.reduce((r, S)=>r+(S-y)**2, 0)/Math.max(1, o.length);
+  return {
+    mean:y, std:Math.sqrt(f)||1
+  }
+}
+function zp(o, y) {
+  const f=o.filter(g=>g.isHitter&&g.volume.pa>=80).sort((g, d)=>d.volume.pa-g.volume.pa).slice(0, 220), r=o.filter(g=>g.isPitcher&&g.positions.includes("SP")&&g.volume.ip>=30).sort((g, d)=>d.volume.ip-g.volume.ip).slice(0, 120), S=o.filter(g=>g.isPitcher&&!g.positions.includes("SP")&&g.volume.ip>=15).sort((g, d)=>(d.stats.SV??0)*3+d.volume.ip-((g.stats.SV??0)*3+g.volume.ip)).slice(0, 90), T=[...r, ...S], B=new Map;
+  for(const g of y) {
+    let d;
+    g.group==="batting"?d=f:g.key==="QS"||g.key==="W"?d=r:g.key==="SV"||g.key==="HLD"||g.key==="SVH"?d=S:d=T;
+    const h=d.map(p=>p.stats[g.key]).filter(p=>p!==void 0&&(!g.isRate||p>0));
+    B.set(g.key, Fh(h))
+  }
+  const A=[];
+  for(const g of o) {
+    const d=g.isPitcher&&!g.positions.includes("SP")&&!g.isHitter, h=g.isPitcher&&g.positions.includes("SP")&&!g.positions.includes("RP")&&!g.isHitter, p={};
+    let w=0, H=0;
+    for(const $ of y) {
+      if($.group==="batting"&&(!g.isHitter||g.volume.pa<10)||$.group==="pitching"&&(!g.isPitcher||g.volume.ip<3)||($.key==="QS"||$.key==="W")&&d||($.key==="SV"||$.key==="HLD"||$.key==="SVH")&&h)continue;
+      const k=g.stats[$.key];
+      if(k===void 0||$.isRate&&k<=0)continue;
+      const ue=B.get($.key);
+      if(!ue)continue;
+      let G=(k-ue.mean)/ue.std;
+      $.higherIsBetter||(G=-G), $.isRate&&($.group==="batting"?G*=Bi(g.volume.ab/480, .25, 1.15):G*=Bi(g.volume.ip/120, .25, 1.25)), G=Bi(G, -2.8, 3.6), p[$.key]=Number(G.toFixed(2)), w+=G, H+=1
+    }
+    const U=H>0?w/Math.sqrt(H)*2.15:-2.2, j=g.recentStats.OPS, O=g.recentStats.ERA, J=!!(j&&j>=.88&&(!g.stats.OPS||j>g.stats.OPS+.08)||O!==void 0&&O>0&&O<=2.35&&(!g.stats.ERA||O<g.stats.ERA-.5));
+    A.push({id:g.id,totalZ:Number(w.toFixed(2)),normZ:U,categoryZ:p,isHot:J})
+  }
+  A.sort((g, d)=>d.normZ-g.normZ);
+  const _=new Map;
+  return A.forEach((g, d)=> {
+    const rawP=Math.round(Bi(54+g.normZ*7.2, 10, 99));
+    const plObj=o.find(x=>x.id===g.id);
+    const h=plObj?.ecrScore?Math.round(Bi(rawP*.52+plObj.ecrScore*.33+(plObj.scarcityBonus||0)*1.1+(plObj.dynastyScore||50)*.12, 10, 99)):rawP;
+    _.set(g.id, {
+      playerId:g.id, compositeScore:h, projOnlyScore:rawP, totalZ:g.totalZ, categoryZ:g.categoryZ, tier:h>=86?"Elite":h>=73?"Core":h>=58?"Solid":h>=42?"Depth":"Stream", impliedRank:d+1, isHot:g.isHot
+    })
+  }), _
+}
+const ROSTERIQ_ECR_2027= {
+  "shohei ohtani":1, "bobby witt jr.":2, "aaron judge":3, "juan soto":4, "gunnar henderson":5, "elly de la cruz":6, "jose ramirez":7, "kyle tucker":8, "corbin carroll":9, "paul skenes":10, "tarik skubal":11, "mookie betts":12, "fernando tatis jr.":13, "julio rodriguez":14, "vladimir guerrero jr.":15, "jackson chourio":16, "garrett crochet":17, "bryce harper":18, "yordan alvarez":19, "francisco lindor":20, "ketel marte":21, "zack wheeler":22, "jackson merrill":23, "ronald acuna jr.":24, "wyatt langford":25, "freddie freeman":26, "rafael devers":27, "corey seager":28, "jarren duran":29, "pete crow-armstrong":30, "james wood":31, "logan gilbert":32, "cole ragans":33, "chris sale":34, "manny machado":35, "austin riley":36, "matt olson":37, "trea turner":38, "william contreras":39, "cal raleigh":40, "mason miller":41, "dylan cease":42, "cristopher sanchez":43, "brent rooker":44, "riley greene":45, "jazz chisholm jr.":46, "roman anthony":47, "roki sasaki":48, "junior caminero":49, "cj abrams":50, "michael harris ii":51, "blake snell":52, "corbin burnes":53, "spencer strider":54, "emmanuel clase":55, "edwin diaz":56, "devin williams":57, "josh hader":58, "zach neto":59, "lawrence butler":60, "george kirby":61, "logan webb":62, "framber valdez":63, "hunter greene":64, "yoshinobu yamamoto":65, "dylan crews":66, "jackson holliday":67, "kyle schwarber":68, "pete alonso":69, "marcell ozuna":70, "oneil cruz":71, "bryce miller":72, "pablo lopez":73, "shota imanaga":74, "bailey ober":75, "freddy peralta":76, "max fried":77, "tyler glasnow":78, "adley rutschman":79, "will smith":80, "salvador perez":81, "j.t. realmuto":82, "yainer diaz":83, "ozzie albies":84, "marcus semien":85, "jose altuve":86, "luis arraez":87, "alex bregman":88, "royce lewis":89, "mark vientos":90, "vinnie pasquantino":91, "christian walker":92, "josh naylor":93, "teoscar hernandez":94, "anthony santander":95, "seiya suzuki":96, "bryan reynolds":97, "steven kwan":98, "walker jenkins":99, "max clark":100
+};
+const POS_SCARCITY_BONUS= {
+  C:8, SS:4.5, "2B":4, "3B":3.5, SP:3, RP:2, "1B":.5, OF:0, Util:-2.5
+};
+function getPlayerScarcity(p) {
+  let best=-3, bestPos="Util";
+  for(const pos of p.positions||[]) {
+    let b=POS_SCARCITY_BONUS[pos]??0;
+    if(pos==="RP"&&(p.proj2027?.stats?.SV??p.stats?.SV??0)<10)b=0;
+    if(b>best) {
+      best=b;
+      bestPos=pos
+    }
+  }
+  const label=best>=7?"High Scarcity (C)":best>=3.5?`Scarce (${bestPos})`:best>=2?`Premium (${bestPos})`:best>=0?"Deep":"Util-Only";
+  return {
+    bonus:best, pos:bestPos, label
+  };
+}
+const ROSTERIQ_PROSPECTS=[
+{
+  id:900001, name:"Roman Anthony", proTeam:"BOS", pos:["OF"], age:22, fv:65, eta:2027, lvl:"MLB", h: {
+    pa:590, ab:515, r:86, h:144, hr:24, rbi:82, sb:14, bb:68, avg:.280, obp:.366, slg:.490
+  }
+},
+{
+  id:900002, name:"Roki Sasaki", proTeam:"LAD", pos:["SP"], age:25, fv:65, eta:2027, lvl:"MLB", p: {
+    ip:158, gs:27, gp:27, w:12, qs:16, sv:0, hld:0, k:188, era:3.18, whip:1.08
+  }
+},
+{
+  id:900003, name:"Dylan Crews", proTeam:"WSH", pos:["OF"], age:24, fv:65, eta:2027, lvl:"MLB", h: {
+    pa:610, ab:545, r:84, h:149, hr:22, rbi:78, sb:24, bb:58, avg:.273, obp:.345, slg:.462
+  }
+},
+{
+  id:900004, name:"Walker Jenkins", proTeam:"MIN", pos:["OF"], age:21, fv:65, eta:2027, lvl:"AAA", h: {
+    pa:460, ab:405, r:66, h:113, hr:19, rbi:66, sb:15, bb:48, avg:.279, obp:.356, slg:.482
+  }
+},
+{
+  id:900005, name:"Max Clark", proTeam:"DET", pos:["OF"], age:22, fv:65, eta:2027, lvl:"AAA", h: {
+    pa:480, ab:420, r:72, h:116, hr:14, rbi:56, sb:28, bb:54, avg:.276, obp:.358, slg:.438
+  }
+},
+{
+  id:900006, name:"Sebastian Walcott", proTeam:"TEX", pos:["SS", "3B"], age:20, fv:65, eta:2027, lvl:"AA", h: {
+    pa:380, ab:340, r:54, h:90, hr:18, rbi:58, sb:18, bb:36, avg:.265, obp:.336, slg:.475
+  }
+},
+{
+  id:900007, name:"Jackson Jobe", proTeam:"DET", pos:["SP"], age:24, fv:65, eta:2027, lvl:"MLB", p: {
+    ip:154, gs:27, gp:27, w:11, qs:15, sv:0, hld:0, k:168, era:3.38, whip:1.13
+  }
+},
+{
+  id:900008, name:"Andrew Painter", proTeam:"PHI", pos:["SP"], age:23, fv:65, eta:2027, lvl:"MLB", p: {
+    ip:150, gs:26, gp:26, w:11, qs:15, sv:0, hld:0, k:172, era:3.32, whip:1.10
+  }
+},
+{
+  id:900009, name:"Noah Schultz", proTeam:"CWS", pos:["SP"], age:23, fv:65, eta:2027, lvl:"AAA", p: {
+    ip:136, gs:24, gp:24, w:9, qs:13, sv:0, hld:0, k:156, era:3.42, whip:1.14
+  }
+},
+{
+  id:900010, name:"Konnor Griffin", proTeam:"PIT", pos:["SS", "OF"], age:20, fv:65, eta:2028, lvl:"AA", h: {
+    pa:240, ab:215, r:34, h:56, hr:10, rbi:34, sb:16, bb:22, avg:.260, obp:.330, slg:.450
+  }
+},
+{
+  id:900011, name:"Leodalis De Vries", proTeam:"SD", pos:["SS"], age:20, fv:65, eta:2028, lvl:"AA", h: {
+    pa:220, ab:195, r:31, h:52, hr:9, rbi:30, sb:12, bb:23, avg:.267, obp:.345, slg:.452
+  }
+},
+{
+  id:900012, name:"Samuel Basallo", proTeam:"BAL", pos:["C", "1B"], age:22, fv:60, eta:2027, lvl:"MLB", h: {
+    pa:510, ab:455, r:68, h:123, hr:24, rbi:78, sb:5, bb:48, avg:.270, obp:.342, slg:.488
+  }
+},
+{
+  id:900013, name:"Carson Williams", proTeam:"TB", pos:["SS"], age:23, fv:60, eta:2027, lvl:"MLB", h: {
+    pa:530, ab:475, r:70, h:118, hr:23, rbi:72, sb:22, bb:48, avg:.248, obp:.320, slg:.456
+  }
+},
+{
+  id:900014, name:"Bubba Chandler", proTeam:"PIT", pos:["SP"], age:24, fv:60, eta:2027, lvl:"MLB", p: {
+    ip:148, gs:26, gp:26, w:10, qs:13, sv:0, hld:0, k:166, era:3.52, whip:1.16
+  }
+},
+{
+  id:900015, name:"Chase Burns", proTeam:"CIN", pos:["SP"], age:24, fv:60, eta:2027, lvl:"MLB", p: {
+    ip:142, gs:25, gp:25, w:9, qs:12, sv:0, hld:0, k:174, era:3.64, whip:1.17
+  }
+},
+{
+  id:900016, name:"Travis Bazzana", proTeam:"CLE", pos:["2B"], age:24, fv:60, eta:2027, lvl:"MLB", h: {
+    pa:560, ab:495, r:80, h:137, hr:18, rbi:68, sb:20, bb:58, avg:.277, obp:.354, slg:.455
+  }
+},
+{
+  id:900017, name:"Charlie Condon", proTeam:"COL", pos:["OF", "3B", "1B"], age:23, fv:60, eta:2027, lvl:"AAA", h: {
+    pa:490, ab:440, r:70, h:121, hr:25, rbi:78, sb:6, bb:44, avg:.275, obp:.344, slg:.502
+  }
+},
+{
+  id:900018, name:"Jac Caglianone", proTeam:"KC", pos:["1B", "OF"], age:23, fv:60, eta:2027, lvl:"MLB", h: {
+    pa:520, ab:475, r:68, h:126, hr:28, rbi:86, sb:4, bb:38, avg:.265, obp:.322, slg:.508
+  }
+},
+{
+  id:900019, name:"JJ Wetherholt", proTeam:"STL", pos:["SS", "2B"], age:24, fv:60, eta:2027, lvl:"MLB", h: {
+    pa:540, ab:480, r:74, h:136, hr:16, rbi:64, sb:18, bb:54, avg:.283, obp:.358, slg:.448
+  }
+},
+{
+  id:900020, name:"Kristian Campbell", proTeam:"BOS", pos:["2B", "OF"], age:24, fv:60, eta:2027, lvl:"MLB", h: {
+    pa:580, ab:515, r:82, h:145, hr:19, rbi:72, sb:20, bb:58, avg:.282, obp:.356, slg:.460
+  }
+},
+{
+  id:900021, name:"Marcelo Mayer", proTeam:"BOS", pos:["SS"], age:24, fv:60, eta:2027, lvl:"MLB", h: {
+    pa:560, ab:500, r:74, h:135, hr:18, rbi:72, sb:14, bb:52, avg:.270, obp:.340, slg:.445
+  }
+},
+{
+  id:900022, name:"Jordan Lawlar", proTeam:"AZ", pos:["SS", "3B"], age:24, fv:60, eta:2027, lvl:"MLB", h: {
+    pa:550, ab:490, r:78, h:130, hr:19, rbi:68, sb:26, bb:52, avg:.265, obp:.338, slg:.448
+  }
+},
+{
+  id:900023, name:"Matt Shaw", proTeam:"CHC", pos:["3B", "2B"], age:25, fv:60, eta:2027, lvl:"MLB", h: {
+    pa:580, ab:520, r:80, h:142, hr:20, rbi:74, sb:24, bb:52, avg:.273, obp:.342, slg:.455
+  }
+},
+{
+  id:900024, name:"Jesus Made", proTeam:"MIL", pos:["SS", "2B"], age:19, fv:60, eta:2028, lvl:"A+", h: {
+    pa:180, ab:160, r:26, h:44, hr:7, rbi:24, sb:14, bb:19, avg:.275, obp:.352, slg:.458
+  }
+},
+{
+  id:900025, name:"Ethan Salas", proTeam:"SD", pos:["C"], age:20, fv:60, eta:2028, lvl:"AA", h: {
+    pa:240, ab:215, r:30, h:55, hr:10, rbi:34, sb:4, bb:24, avg:.256, obp:.332, slg:.438
+  }
+},
+{
+  id:900026, name:"Nick Kurtz", proTeam:"ATH", pos:["1B"], age:23, fv:60, eta:2027, lvl:"MLB", h: {
+    pa:560, ab:490, r:78, h:135, hr:27, rbi:86, sb:4, bb:66, avg:.276, obp:.364, slg:.505
+  }
+},
+{
+  id:900027, name:"Chase Dollander", proTeam:"COL", pos:["SP"], age:25, fv:60, eta:2027, lvl:"MLB", p: {
+    ip:152, gs:27, gp:27, w:9, qs:12, sv:0, hld:0, k:164, era:4.08, whip:1.24
+  }
+},
+{
+  id:900028, name:"Hagen Smith", proTeam:"CWS", pos:["SP"], age:23, fv:60, eta:2027, lvl:"AAA", p: {
+    ip:132, gs:24, gp:24, w:8, qs:11, sv:0, hld:0, k:160, era:3.58, whip:1.19
+  }
+},
+{
+  id:900029, name:"Bryce Eldridge", proTeam:"SF", pos:["1B"], age:22, fv:60, eta:2027, lvl:"AAA", h: {
+    pa:460, ab:410, r:62, h:108, hr:26, rbi:78, sb:2, bb:45, avg:.263, obp:.338, slg:.506
+  }
+},
+{
+  id:900030, name:"Coby Mayo", proTeam:"BAL", pos:["3B", "1B"], age:25, fv:55, eta:2027, lvl:"MLB", h: {
+    pa:530, ab:475, r:70, h:122, hr:26, rbi:80, sb:4, bb:48, avg:.257, obp:.328, slg:.488
+  }
+},
+{
+  id:900031, name:"Colson Montgomery", proTeam:"CWS", pos:["SS", "3B"], age:24, fv:55, eta:2027, lvl:"MLB", h: {
+    pa:540, ab:480, r:68, h:120, hr:21, rbi:72, sb:8, bb:54, avg:.250, obp:.328, slg:.448
+  }
+},
+{
+  id:900032, name:"Colt Emerson", proTeam:"SEA", pos:["SS", "3B"], age:21, fv:60, eta:2027, lvl:"AA", h: {
+    pa:320, ab:285, r:46, h:78, hr:11, rbi:42, sb:12, bb:32, avg:.274, obp:.350, slg:.442
+  }
+},
+{
+  id:900033, name:"Kevin McGonigle", proTeam:"DET", pos:["2B", "SS"], age:22, fv:60, eta:2027, lvl:"AA", h: {
+    pa:340, ab:300, r:50, h:87, hr:10, rbi:42, sb:15, bb:38, avg:.290, obp:.372, slg:.445
+  }
+},
+{
+  id:900034, name:"Lazaro Montes", proTeam:"SEA", pos:["OF"], age:22, fv:55, eta:2027, lvl:"AA", h: {
+    pa:320, ab:285, r:44, h:76, hr:19, rbi:56, sb:2, bb:32, avg:.267, obp:.342, slg:.505
+  }
+},
+{
+  id:900035, name:"Josue De Paula", proTeam:"LAD", pos:["OF"], age:21, fv:60, eta:2028, lvl:"AA", h: {
+    pa:240, ab:210, r:34, h:59, hr:10, rbi:34, sb:8, bb:28, avg:.281, obp:.368, slg:.465
+  }
+},
+{
+  id:900036, name:"Zyhir Hope", proTeam:"LAD", pos:["OF"], age:21, fv:55, eta:2028, lvl:"AA", h: {
+    pa:220, ab:195, r:32, h:53, hr:11, rbi:34, sb:11, bb:22, avg:.272, obp:.348, slg:.480
+  }
+},
+{
+  id:900037, name:"Aidan Miller", proTeam:"PHI", pos:["SS", "3B"], age:22, fv:55, eta:2027, lvl:"AAA", h: {
+    pa:410, ab:365, r:56, h:98, hr:16, rbi:56, sb:14, bb:40, avg:.268, obp:.342, slg:.456
+  }
+},
+{
+  id:900038, name:"Jett Williams", proTeam:"NYM", pos:["SS", "OF", "2B"], age:23, fv:55, eta:2027, lvl:"AAA", h: {
+    pa:460, ab:400, r:70, h:104, hr:14, rbi:52, sb:28, bb:56, avg:.260, obp:.354, slg:.428
+  }
+},
+{
+  id:900039, name:"Emmanuel Rodriguez", proTeam:"MIN", pos:["OF"], age:23, fv:55, eta:2027, lvl:"MLB", h: {
+    pa:490, ab:415, r:72, h:106, hr:22, rbi:66, sb:16, bb:70, avg:.255, obp:.366, slg:.482
+  }
+},
+{
+  id:900040, name:"Dalton Rushing", proTeam:"LAD", pos:["C", "OF"], age:25, fv:55, eta:2027, lvl:"MLB", h: {
+    pa:480, ab:420, r:66, h:113, hr:21, rbi:68, sb:3, bb:54, avg:.269, obp:.354, slg:.478
+  }
+},
+{
+  id:900041, name:"Moises Ballesteros", proTeam:"CHC", pos:["C", "1B"], age:23, fv:55, eta:2027, lvl:"AAA", h: {
+    pa:430, ab:385, r:54, h:107, hr:17, rbi:62, sb:2, bb:40, avg:.278, obp:.348, slg:.462
+  }
+},
+{
+  id:900042, name:"Cam Smith", proTeam:"HOU", pos:["3B", "OF"], age:23, fv:55, eta:2027, lvl:"MLB", h: {
+    pa:540, ab:480, r:72, h:132, hr:21, rbi:74, sb:8, bb:54, avg:.275, obp:.348, slg:.466
+  }
+},
+{
+  id:900043, name:"Luke Keaschall", proTeam:"MIN", pos:["2B", "OF"], age:24, fv:55, eta:2027, lvl:"MLB", h: {
+    pa:520, ab:460, r:72, h:128, hr:15, rbi:60, sb:22, bb:52, avg:.278, obp:.354, slg:.438
+  }
+},
+{
+  id:900044, name:"Carson Benge", proTeam:"NYM", pos:["OF"], age:24, fv:55, eta:2027, lvl:"AAA", h: {
+    pa:420, ab:370, r:58, h:102, hr:15, rbi:54, sb:14, bb:45, avg:.276, obp:.356, slg:.454
+  }
+},
+{
+  id:900045, name:"Tink Hence", proTeam:"STL", pos:["SP"], age:24, fv:55, eta:2027, lvl:"AAA", p: {
+    ip:126, gs:23, gp:23, w:8, qs:10, sv:0, hld:0, k:138, era:3.62, whip:1.18
+  }
+},
+{
+  id:900046, name:"Quinn Mathews", proTeam:"STL", pos:["SP"], age:26, fv:55, eta:2027, lvl:"MLB", p: {
+    ip:150, gs:26, gp:26, w:10, qs:14, sv:0, hld:0, k:162, era:3.54, whip:1.16
+  }
+},
+{
+  id:900047, name:"Kumar Rocker", proTeam:"TEX", pos:["SP"], age:27, fv:55, eta:2027, lvl:"MLB", p: {
+    ip:146, gs:26, gp:26, w:10, qs:13, sv:0, hld:0, k:164, era:3.62, whip:1.18
+  }
+},
+{
+  id:900048, name:"Thomas White", proTeam:"MIA", pos:["SP"], age:22, fv:60, eta:2027, lvl:"AA", p: {
+    ip:118, gs:21, gp:21, w:7, qs:9, sv:0, hld:0, k:136, era:3.66, whip:1.21
+  }
+},
+{
+  id:900049, name:"Cade Horton", proTeam:"CHC", pos:["SP"], age:25, fv:55, eta:2027, lvl:"MLB", p: {
+    ip:142, gs:25, gp:25, w:9, qs:12, sv:0, hld:0, k:148, era:3.68, whip:1.19
+  }
+},
+{
+  id:900050, name:"Arjun Nimmala", proTeam:"TOR", pos:["SS"], age:21, fv:55, eta:2028, lvl:"AA", h: {
+    pa:230, ab:205, r:32, h:52, hr:12, rbi:34, sb:8, bb:22, avg:.254, obp:.328, slg:.472
+  }
+},
+{
+  id:900051, name:"Felnin Celesten", proTeam:"SEA", pos:["SS"], age:21, fv:55, eta:2028, lvl:"A+", h: {
+    pa:210, ab:188, r:30, h:51, hr:8, rbi:26, sb:14, bb:20, avg:.271, obp:.342, slg:.446
+  }
+},
+{
+  id:900052, name:"Harry Ford", proTeam:"SEA", pos:["C", "OF"], age:23, fv:55, eta:2027, lvl:"AAA", h: {
+    pa:440, ab:380, r:62, h:99, hr:14, rbi:54, sb:16, bb:54, avg:.261, obp:.356, slg:.426
+  }
+},
+{
+  id:900053, name:"Drew Gilbert", proTeam:"NYM", pos:["OF"], age:26, fv:50, eta:2027, lvl:"MLB", h: {
+    pa:490, ab:435, r:66, h:116, hr:16, rbi:60, sb:14, bb:48, avg:.267, obp:.340, slg:.438
+  }
+},
+{
+  id:900054, name:"Eduardo Quintero", proTeam:"LAD", pos:["OF"], age:21, fv:55, eta:2028, lvl:"A+", h: {
+    pa:210, ab:186, r:33, h:51, hr:8, rbi:28, sb:16, bb:22, avg:.274, obp:.352, slg:.448
+  }
+},
+{
+  id:900055, name:"Travis Sykora", proTeam:"WSH", pos:["SP"], age:22, fv:60, eta:2028, lvl:"AA", p: {
+    ip:110, gs:20, gp:20, w:7, qs:9, sv:0, hld:0, k:138, era:3.48, whip:1.14
+  }
+},
+{
+  id:900056, name:"Robby Snelling", proTeam:"MIA", pos:["SP"], age:23, fv:55, eta:2027, lvl:"AAA", p: {
+    ip:134, gs:24, gp:24, w:8, qs:11, sv:0, hld:0, k:136, era:3.74, whip:1.22
+  }
+}];
+function build2027Proj(p, pr) {
+  const stats={}, vol= {
+    ab:0, pa:0, ip:0, gs:0, gp:0
+  };
+  const age27=(p.age||26)+1;
+  if(p.isHitter&&(p.volume.pa>=25||pr?.h)) {
+    if(pr?.h&&p.volume.pa<180) {
+      const h=pr.h;
+      Object.assign(stats, {
+        R:h.r, H:h.h, HR:h.hr, RBI:h.rbi, SB:h.sb, BB:h.bb, AVG:h.avg, OBP:h.obp, SLG:h.slg, OPS:Number((h.obp+h.slg).toFixed(3))
+      });
+      vol.pa=h.pa;
+      vol.ab=h.ab;
+      vol.gp=Math.min(160, Math.round(h.pa/4.1));
+    }else {
+      const ageM=age27<=23?1.05:age27<=26?1.025:age27<=29?1:age27<=32?.97:age27<=35?.93:.89;
+      const curPa=p.volume.pa||0, prvPa=p.prevVolume?.pa||0;
+      const effPa=curPa+prvPa*.55;
+      const wCur=curPa/Math.max(1, effPa), wPrv=(prvPa*.55)/Math.max(1, effPa);
+      const mixStat=(k, fb)=>(p.stats[k]??fb)*wCur+(p.prevStats?.[k]??p.stats[k]??fb)*wPrv;
+      const mixPer600=(k, lg)=> {
+        const r1=(p.stats[k]||0)/Math.max(1, curPa)*600, r2=prvPa>=20?(p.prevStats?.[k]||0)/prvPa*600:r1;
+        return(r1*wCur+r2*wPrv)*(effPa/(effPa+210))+lg*(1-effPa/(effPa+210))
+      };
+      const basePa=prvPa>=150?Math.round(curPa*.68+prvPa*.32):curPa;
+      const projPa=Math.round(Bi(basePa>=450?basePa*.88+70:basePa>=220?basePa*.90+45:basePa*1.12+35, 80, 675));
+      const rel=effPa/(effPa+210);
+      const abRatio=p.volume.ab/Math.max(1, curPa)||.88;
+      const projAb=Math.max(70, Math.round(projPa*abRatio));
+      const blendRate=(obs, lg)=>obs*rel+lg*(1-rel);
+      const avg=Number(Bi(blendRate(mixStat("AVG", .248), .246)+(ageM-1)*.08, .195, .332).toFixed(3));
+      const obp=Number(Bi(blendRate(mixStat("OBP", .316), .314)+(ageM-1)*.08, avg+.02, .440).toFixed(3));
+      const slg=Number(Bi(blendRate(mixStat("SLG", .408), .402)+(ageM-1)*.18, avg+.06, .645).toFixed(3));
+      const ops=Number((obp+slg).toFixed(3));
+      const hr=Math.max(0, Math.round(mixPer600("HR", 17)*(projPa/600)*ageM));
+      const r=Math.max(0, Math.round(mixPer600("R", 68)*(projPa/600)*ageM));
+      const rbi=Math.max(0, Math.round(mixPer600("RBI", 66)*(projPa/600)*ageM));
+      const sbM=age27<=26?1.03:age27<=30?.97:.88;
+      const sb=Math.max(0, Math.round(mixPer600("SB", 9)*(projPa/600)*sbM));
+      const bb=Math.max(0, Math.round(mixPer600("BB", 50)*(projPa/600)));
+      const h=Math.round(projAb*avg);
+      Object.assign(stats, {R:r,H:h,HR:hr,RBI:rbi,SB:sb,BB:bb,AVG:avg,OBP:obp,SLG:slg,OPS:ops});
+      vol.pa=projPa;
+      vol.ab=projAb;
+      vol.gp=Math.min(162, Math.round(projPa/4.15));
+    }
+  }
+  if(p.isPitcher&&(p.volume.ip>=8||pr?.p)) {
+    if(pr?.p&&p.volume.ip<50) {
+      const g=pr.p;
+      Object.assign(stats, {W:g.w,QS:g.qs,SV:g.sv,HLD:g.hld,SVH:g.sv+g.hld,K:g.k,ERA:g.era,WHIP:g.whip});
+      vol.ip=g.ip;
+      vol.gs=g.gs;
+      vol.gp=Math.max(vol.gp, g.gp);
+    }else {
+      const isSp=p.positions.includes("SP");
+      const ageM=age27<=25?1.035:age27<=29?1:age27<=32?.97:age27<=35?.94:.90;
+      const curIp=p.volume.ip||0, prvIp=p.prevVolume?.ip||0;
+      const effIp=curIp+prvIp*.55;
+      const wCur=curIp/Math.max(1, effIp), wPrv=(prvIp*.55)/Math.max(1, effIp);
+      const baseIp=prvIp>=35?curIp*.68+prvIp*.32:curIp;
+      const projIp=Number(Bi(isSp?(baseIp>=130?baseIp*.88+20:baseIp*.92+18):(baseIp>=45?baseIp*.88+7:baseIp*1.02+8), isSp?45:20, isSp?208:78).toFixed(1));
+      const rel=effIp/(effIp+(isSp?55:28));
+      const lgEra=isSp?4.15:3.80, lgWhip=isSp?1.27:1.22;
+      const obsEra=(p.stats.ERA||lgEra)*wCur+(p.prevStats?.ERA??p.stats.ERA??lgEra)*wPrv;
+      const obsWhip=(p.stats.WHIP||lgWhip)*wCur+(p.prevStats?.WHIP??p.stats.WHIP??lgWhip)*wPrv;
+      const era=Number(Bi(obsEra*rel+lgEra*(1-rel)-(ageM-1)*1.2, 2.05, 5.80).toFixed(2));
+      const whip=Number(Bi(obsWhip*rel+lgWhip*(1-rel)-(ageM-1)*.30, .85, 1.62).toFixed(2));
+      const k1=(p.stats.K||0)/Math.max(1, curIp)*9, k2=prvIp>=10?(p.prevStats?.K||0)/prvIp*9:k1;
+      const kPer9=(k1*wCur+k2*wPrv)*rel+(isSp?8.4:9.1)*(1-rel);
+      const k=Math.max(0, Math.round(kPer9*(projIp/9)*ageM));
+      const wPer180=((p.stats.W||0)/Math.max(1, baseIp)*180)*rel+(isSp?10.5:9.0)*(1-rel);
+      const w=Math.max(0, Math.round(wPer180*(projIp/180)));
+      const gs=isSp?Math.max(1, Math.round(projIp/5.6)):0;
+      const qs=isSp?Ih(gs, projIp, era):0;
+      const sv=Math.max(0, Math.round((p.stats.SV||0)*(projIp/Math.max(1, baseIp))*rel));
+      const hld=Math.max(0, Math.round((p.stats.HLD||0)*(projIp/Math.max(1, baseIp))*rel));
+      Object.assign(stats, {W:w,QS:qs,SV:sv,HLD:hld,SVH:sv+hld,K:k,ERA:era,WHIP:whip});
+      vol.ip=projIp;
+      vol.gs=gs;
+      vol.gp=Math.max(vol.gp, isSp?gs:Math.round(projIp*.95));
+    }
+  }
+  return {
+    stats, volume:vol
+  };
+}
+function enrichMlbWithProspectsAndDynasty(rawPlayers, enabledCats, statMode, yahooPositions) {
+  const byName=new Map;
+  const yPos=yahooPositions||{};
+  const list=rawPlayers.map(p=> {
+    const ov=yPos[p.id];
+    const clone= {
+      ...p, positions:Array.isArray(ov)&&ov.length>0?[...ov]:[...p.positions], stats:{...p.stats}, volume:{...p.volume}
+    };
+    byName.set(p.name.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, ""), clone);
+    return clone;
+  });
+  const prById=new Map;
+  ROSTERIQ_PROSPECTS.forEach((pr, idx)=> {
+    const key=pr.name.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+    const existing=byName.get(key);
+    const rank=idx+1;
+    if(existing) {
+      existing.isProspect=!0;
+      existing.prospectRank=rank;
+      existing.prospectFv=pr.fv;
+      existing.prospectEta=pr.eta;
+      existing.prospectLevel=pr.lvl;
+      if(!existing.age)existing.age=pr.age;
+      prById.set(existing.id, pr);
+    }else {
+      const isP=pr.pos.includes("SP")||pr.pos.includes("RP");
+      const np= {
+        id:pr.id, name:pr.name, proTeam:pr.proTeam, proTeamName:pr.proTeam, positions:pr.pos, age:pr.age, isPitcher:isP, isHitter:!isP, isProspect:!0, prospectRank:rank, prospectFv:pr.fv, prospectEta:pr.eta, prospectLevel:pr.lvl, stats:{}, recentStats:{}, volume:{ab:0,pa:0,ip:0,gs:0,gp:0}
+      };
+      const pj=build2027Proj(np, pr);
+      np.stats=pj.stats;
+      np.volume=pj.volume;
+      prById.set(np.id, pr);
+      if(Array.isArray(yPos[np.id])&&yPos[np.id].length>0)np.positions=[...yPos[np.id]];
+      list.push(np);
+    }
+  });
+  const projPlayers=list.map(p=> {
+    const pr=prById.get(p.id);
+    const pj=build2027Proj(p, pr);
+    p.proj2027=pj;
+    return{...p,stats:pj.stats,volume:pj.volume};
+  });
+  const projEvals=zp(projPlayers, enabledCats);
+  const scored=[];
+  for(const p of list) {
+    const ev=projEvals.get(p.id);
+    const baseProd=ev?ev.compositeScore:28;
+    const age=p.age||27;
+    const ageBonus=age<=21?17:age<=23?14:age<=25?10:age<=27?5:age<=29?0:age<=31?-5:age<=33?-11:age<=35?-17:-23;
+    const posBonus=p.positions.includes("SS")||p.positions.includes("C")?3:p.positions.includes("2B")||p.positions.includes("3B")?1.5:p.isPitcher&&!p.positions.includes("SP")&&!p.isHitter?-7:0;
+    const prospectFloor=p.isProspect?(p.prospectFv>=65?82:p.prospectFv>=60?73:p.prospectFv>=55?63:54)-Math.min(12, (p.prospectRank||50)*.18):0;
+    let rawScore=baseProd*.82+ageBonus+posBonus+(p.isProspect&&p.prospectFv>=60?6:0);
+    if(p.isProspect)rawScore=Math.max(rawScore, prospectFloor);
+    const ds=Math.round(Bi(rawScore, 12, 100));
+    p.dynastyScore=ds;
+    p.dynastyTier=ds>=90?"Cornerstone":ds>=80?"Elite":ds>=70?"Star":ds>=58?"Core":ds>=45?"Upside":"Depth";
+    scored.push(p);
+  }
+  scored.sort((a, b)=>(b.dynastyScore-a.dynastyScore)||((projEvals.get(b.id)?.normZ??-9)-(projEvals.get(a.id)?.normZ??-9)));
+  scored.forEach((p, i)=>{p.dynastyRank=i+1});
+  const ecrSorted=[...list].sort((a, b)=> {
+    const na=a.name.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+    const nb=b.name.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+    const ea=ROSTERIQ_ECR_2027[na], eb=ROSTERIQ_ECR_2027[nb];
+    const pa=projEvals.get(a.id)?.compositeScore??20, pb=projEvals.get(b.id)?.compositeScore??20;
+    const sca=getPlayerScarcity(a).bonus, scb=getPlayerScarcity(b).bonus;
+    const scoreA=(ea?Math.max(30, 101-ea*.55)*1.15:pa*.72+(a.dynastyScore||25)*.28)+sca*.65;
+    const scoreB=(eb?Math.max(30, 101-eb*.55)*1.15:pb*.72+(b.dynastyScore||25)*.28)+scb*.65;
+    return scoreB-scoreA||((projEvals.get(b.id)?.normZ??-9)-(projEvals.get(a.id)?.normZ??-9));
+  });
+  ecrSorted.forEach((p, i)=> {
+    const sc=getPlayerScarcity(p);
+    p.ecrRank=i+1;
+    p.ecrScore=Math.round(Bi(100-Math.log(i+1)*13.2, 10, 100));
+    p.scarcityBonus=sc.bonus;
+    p.scarcityLabel=sc.label;
+    const projSc=projEvals.get(p.id)?.compositeScore??25;
+    p.projScore=projSc;
+    p.overallValue=Math.round(Bi(projSc*.45+p.ecrScore*.35+(p.dynastyScore||30)*.15+sc.bonus*1.15, 10, 99));
+    p.adpRank=i+1;
+    p.adp=Number(Math.max(1, i+1+((p.id%7)-3)*.2).toFixed(1));
+  });
+  if(statMode==="proj2027") {
+    return list.map(p=>({...p,stats:p.proj2027.stats,volume:p.proj2027.volume}));
+  }
+  return list;
+}
+function format2027Line(p) {
+  const st=p.proj2027?.stats||p.stats||{};
+  if(p.isPitcher&&!p.isHitter) {
+    const ip=p.proj2027?.volume?.ip??p.volume?.ip??0;
+    const parts=[`${Math.round(ip)} IP`, `${st.K??0} K`, `${(st.ERA??0).toFixed(2)} ERA`, `${(st.WHIP??0).toFixed(2)} WHIP`];
+    if((st.SV??0)>=5)parts.push(`${st.SV} SV`);
+    else parts.push(`${st.W??0} W`);
+    return parts.join(" • ");
+  }
+  return[`${st.HR??0} HR`, `${st.RBI??0} RBI`, `${st.R??0} R`, `${st.SB??0} SB`, `.${String(Math.round((st.AVG??0)*1e3)).padStart(3,"0")} AVG`].join(" • ");
+}
+function computeKeeperCoreAnalysis(keeperPlayers, enabledCats, playerEvals) {
+  const totals={}, catAnalysis=[];
+  let totalAb=0, totalPa=0, totalIp=0, hitSumAvg=0, hitSumObp=0, hitSumSlg=0, pitchSumEr=0, pitchSumWh=0;
+  let hitterCount=0, pitcherCount=0;
+  for(const p of keeperPlayers) {
+    const st=p.proj2027?.stats||p.stats||{};
+    const vol=p.proj2027?.volume||p.volume||{};
+    if(p.isHitter&&(vol.pa||0)>0) {
+      hitterCount++;
+      const ab=vol.ab||Math.round((vol.pa||0)*.88), pa=vol.pa||ab;
+      totalAb+=ab;
+      totalPa+=pa;
+      hitSumAvg+=(st.AVG||0)*ab;
+      hitSumObp+=(st.OBP||0)*pa;
+      hitSumSlg+=(st.SLG||0)*ab;
+      for(const k of["R", "HR", "RBI", "SB", "H", "BB"])totals[k]=(totals[k]||0)+(st[k]||0);
+    }
+    if(p.isPitcher&&(vol.ip||0)>0) {
+      pitcherCount++;
+      const ip=vol.ip||0;
+      totalIp+=ip;
+      pitchSumEr+=((st.ERA||4.1)*ip)/9;
+      pitchSumWh+=(st.WHIP||1.25)*ip;
+      for(const k of["W", "QS", "SV", "HLD", "SVH", "K"])totals[k]=(totals[k]||0)+(st[k]||0);
+    }
+  }
+  totals.AVG=totalAb>0?Number((hitSumAvg/totalAb).toFixed(3)):0;
+  totals.OBP=totalPa>0?Number((hitSumObp/totalPa).toFixed(3)):0;
+  totals.SLG=totalAb>0?Number((hitSumSlg/totalAb).toFixed(3)):0;
+  totals.OPS=Number((totals.OBP+totals.SLG).toFixed(3));
+  totals.ERA=totalIp>0?Number((pitchSumEr*9/totalIp).toFixed(2)):0;
+  totals.WHIP=totalIp>0?Number((pitchSumWh/totalIp).toFixed(2)):0;
+  for(const c of enabledCats) {
+    let zSum=0, cnt=0;
+    for(const p of keeperPlayers) {
+      const z=playerEvals.get(p.id)?.categoryZ?.[c.key];
+      if(z!==void 0) {
+        zSum+=z;
+        cnt++
+      }
+    }
+    const isHit=c.group==="batting";
+    const groupCnt=isHit?hitterCount:pitcherCount;
+    // Penalize categories with zero contributors (e.g. 0 closers -> weak SV)
+    const val=totals[c.key]??0;
+    let score=cnt>0?zSum/Math.max(1, Math.sqrt(cnt)):-2.2;
+    if(!c.isRate&&val===0)score=-2.4;
+    else if(c.key==="SV"&&val<15)score=Math.min(score, -1.1);
+    else if(c.key==="SB"&&val<30&&hitterCount>=3)score=Math.min(score, -.8);
+    else if(groupCnt===0)score=-2.5;
+    const status=score>=.85?"Strong":score<=-.45?"Weak":"Balanced";
+    catAnalysis.push({cat:c,value:val,zScore:Number(score.toFixed(2)),status});
+  }
+  const strongCats=catAnalysis.filter(x=>x.status==="Strong").sort((a, b)=>b.zScore-a.zScore);
+  const weakCats=catAnalysis.filter(x=>x.status==="Weak").sort((a, b)=>a.zScore-b.zScore);
+  // Positional coverage against standard fantasy starting lineup
+  const targets=[{
+    pos:"C", need:1
+  }, {
+    pos:"1B", need:1
+  }, {
+    pos:"2B", need:1
+  }, {
+    pos:"3B", need:1
+  }, {
+    pos:"SS", need:1
+  }, {
+    pos:"OF", need:3
+  }, {
+    pos:"SP", need:4
+  }, {
+    pos:"RP", need:2
+  }];
+  const posCoverage=targets.map(t=> {
+    const have=keeperPlayers.filter(p=>p.positions.includes(t.pos)).length;
+    return{pos:t.pos,need:t.need,have,missing:Math.max(0,t.need-have)};
+  });
+  return {
+    totals, catAnalysis, strongCats, weakCats, posCoverage, hitterCount, pitcherCount, totalPa, totalIp:Number(totalIp.toFixed(1))
+  };
+}
+function qa(o, y, f, r) {
+  const S={};
+  for(const T of f)if(T.isRate) {
+    let B=0, A=0;
+    for(const _ of o) {
+      const g=y.get(_);
+      if(!g)continue;
+      const d=r?.get(_), h=d?d.stats[T.key]:g.stats[T.key];
+      if(h===void 0||h<=0)continue;
+      const p=T.group==="batting"?(d?d.ab:g.volume.ab)||0:(d?d.ip:g.volume.ip)||0;
+      p<=0||(B+=h*p, A+=p)
+    }
+    S[T.key]=A>0?B/A:0
+  }else {
+    let B=0;
+    for(const A of o) {
+      const _=y.get(A);
+      if(!_)continue;
+      const g=r?.get(A), d=g?g.stats[T.key]:_.stats[T.key];
+      d!==void 0&&(B+=d)
+    }
+    S[T.key]=B
+  }
+  return S
+}
+function no(o, y, f, r) {
+  const S=new Map;
+  for(const d of o)S.set(d.id, qa(d.roster.map(h=>h.playerId), y, f));
+  const T=new Map;
+  for(const d of f) {
+    const h=o.map(H=>({id:H.id,val:S.get(H.id)?.[d.key]??0})), {
+      mean:p
+    }
+    =Fh(h.map(H=>H.val)), w=[...h].sort((H, U)=> {
+      if(d.isRate) {
+        if(H.val===0&&U.val>0)return 1;
+        if(U.val===0&&H.val>0)return-1
+      }
+      return d.higherIsBetter?U.val-H.val:H.val-U.val
+    }).map(H=>H.id);
+    T.set(d.key, {mean:p,ordered:w})
+  }
+  const B=Math.max(1, o.length), A=Math.max(1, Math.ceil(B/3)), _=Math.max(A+1, Math.ceil(B*2/3)), g=new Map;
+  for(const d of o) {
+    const h=S.get(d.id)??{}, p=[], w=[], H=[];
+    for(const j of f) {
+      const O=T.get(j.key), J=O.ordered.indexOf(d.id)+1, $=B<=1?"neutral":J<=A?"strength":J>_?"need":"neutral";
+      $==="strength"&&w.push(j.key), $==="need"&&H.push(j.key), p.push({category:j,teamTotal:h[j.key]??0,leagueAvg:O.mean,rank:J,status:$})
+    }
+    const U=Math.round(d.roster.reduce((j, O)=>j+(r.get(O.playerId)?.compositeScore??40), 0));
+    g.set(d.id, {teamId:d.id,totalValue:U,categories:p,strengths:w,needs:H})
+  }
+  return g
+}
+function Cp(o, y, f, r, S) {
+  const T=!!(S&&S.size>0), B=qa(o.roster.map(w=>w.playerId), f, r, T?S:void 0), A=qa(y.roster.map(w=>w.playerId), f, r, T?S:void 0);
+  let _=0, g=0, d=0;
+  const h=[];
+  for(const w of r) {
+    const H=B[w.key]??0, U=A[w.key]??0;
+    let j="tie";
+    if(Math.abs(H-U)<5e-4)d+=1;
+    else if(w.isRate&&(H===0||U===0))H>0&&U===0?(j="user", _+=1):U>0&&H===0?(j="opp", g+=1):d+=1;
+    else {
+      const G=w.higherIsBetter?H>U:H<U;
+      j=G?"user":"opp", G?_+=1:g+=1
+    }
+    const O=H-U, J=Math.abs(O), $=w.isRate?J<=(w.key==="ERA"?.35:w.key==="WHIP"?.08:.018):J<=(T?3:12), k=O>0?"+":O<0?"-":"", ue=J<5e-4?"TIE":`${k}${w.decimals!==void 0?J.toFixed(w.decimals):Math.round(J)}`;
+    h.push({category:w,userVal:H,oppVal:U,winner:j,isClose:$,marginText:ue})
+  }
+  const p=h.filter(w=>w.isClose);
+  return {
+    userWins:_, oppWins:g, ties:d, rows:h, swingCategories:p, usingRangeStats:T
+  }
+}
+function Wh(o, y, f, r, S, T, B, A) {
+  const _=new Set;
+  for(const j of y)for(const O of j.roster)_.add(O.playerId);
+  const g=T.get(f.id), d=new Set(g?.needs??[]), h=new Set(B), p=new Set(A?.watchlistIds??[]), w=new Map(o.map(j=>[j.id, j])), H=f.roster.filter(j=>!["IL", "IL10", "IL15", "IL60"].includes((j.slot||"").toUpperCase())).map(j=>({player:w.get(j.playerId),evaluation:S.get(j.playerId)})).filter(j=>!!(j.player&&j.evaluation)).sort((j, O)=>j.evaluation.compositeScore-O.evaluation.compositeScore), U=[];
+  for(const j of o) {
+    if(_.has(j.id)||A?.watchlistOnly&&!p.has(j.id)||A?.prospectsOnly&&!j.isProspect||A?.positionFilter&&A.positionFilter!=="ALL"&&!j.positions.includes(A.positionFilter))continue;
+    if(A?.searchQuery) {
+      const oe=A.searchQuery.toLowerCase();
+      if(!j.name.toLowerCase().includes(oe)&&!j.proTeam.toLowerCase().includes(oe)&&!j.positions.some(ge=>ge.toLowerCase().includes(oe)))continue
+    }else if(j.volume.pa<25&&j.volume.ip<8&&!p.has(j.id))continue;
+    const O=S.get(j.id);
+    if(!O)continue;
+    let J=O.compositeScore*.88;
+    const $=[], k=[], ue=[];
+    for(const[oe, ge]of Object.entries(O.categoryZ))ge>=.45&&(d.has(oe)&&(J+=Math.min(8, ge*4), k.push(oe)), h.has(oe)&&(J+=Math.min(7, ge*3.8), ue.push(oe)));
+    if(ue.length>0&&$.push(`Targets active swing categories: ${ue.join(", ")}`), k.length>0&&$.push(`Fills team needs: ${k.join(", ")}`), O.isHot&&(J+=6, $.push("Hot over recent stretch")), $.length===0) {
+      const oe=Object.entries(O.categoryZ).filter(([, ge])=>ge>=.5).sort((ge, V)=>V[1]-ge[1]).slice(0, 3).map(([ge])=>ge);
+      $.push(oe.length>0?`Strong live MLB production in ${oe.join(", ")}`:`Rank #${O.impliedRank} overall MLB value (${O.tier})`)
+    }
+    const G=H[0], z=H.find(oe=>oe.player.isPitcher===j.isPitcher), X=z&&G&&z.evaluation.compositeScore<=G.evaluation.compositeScore+12?z:G, ee=X? {
+      player:X.player, evaluation:X.evaluation, netGain:Math.round(O.compositeScore-X.evaluation.compositeScore)
+    }:void 0;
+    ee&&ee.netGain>4&&(J+=Math.min(7, ee.netGain*.45));
+    const he=Math.round(Bi(J, 12, 99)), xe=he>=82?"Must Add":he>=68?"Strong Add":he>=54?"Streamer / Spec":"Watchlist", Be=xe==="Must Add"?"High Priority Waiver Claim":xe==="Strong Add"?"Solid Waiver Add":"Free Agent / Speculative Add";
+    U.push({
+      player:j, evaluation:O, pickupScore:he, priorityTier:xe, reasons:$, helpedCategories:k, swingHits:ue, suggestedDrop:ee, claimAdvice:Be
+    })
+  }
+  return U.sort((j, O)=>O.pickupScore-j.pickupScore), U.slice(0, A?.limit??60)
+}
+function to(o, y, f, r, S) {
+  const T=Math.max(8, S), B=[];
+  for(const p of o.roster) {
+    const w=y.get(p.playerId);
+    if(!w)continue;
+    const H=r.get(w.id)?? {
+      playerId:w.id, compositeScore:50, totalZ:0, categoryZ:{}, tier:"Solid", impliedRank:150, isHot:!1
+    }, U=p.yearsKept??0, j=p.draftRound, O=Math.max(1, Math.min(23, Math.ceil(H.impliedRank/T))), J=Math.max(1, Math.round((56*Math.exp(-.017*(H.impliedRank-1))+1)*(f.salaryBudget/260))), $=p.auctionSalary??Math.max(1, Math.round(J*.7));
+    let k=!0, ue;
+    U>=f.maxYearsKept&&(k=!1, ue=`Reached max term (${f.maxYearsKept} yrs)`);
+    let G=0, z=0, X=0, ee="";
+    if(f.mode==="round_cost") {
+      const he=j??f.undraftedRound, be=he-f.roundPenalty;
+      be<1?(k=!1, ue=`Rd ${he} cannot move up -${f.roundPenalty} rd`, G=1):G=be, z=O;
+      const xe=G-O, Be=H.compositeScore>=82?1.5:H.compositeScore>=70?.5:0;
+      X=Number((xe+Be).toFixed(1)), ee=xe>0?`+${xe} rd surplus (Rd ${G} vs Rd ${O} val)`:xe===0?`Fair market value (Rd ${G})`:`${xe} rd overpay (Rd ${G} vs Rd ${O})`
+    }else f.mode==="auction_salary"?(G=$+f.salaryInflation, z=J, X=J-G, ee=X>=0?`+$${X} surplus ($${G} vs $${J})`:`-$${Math.abs(X)} overpay ($${G} vs $${J})`):(G=0, z=H.compositeScore, X=H.compositeScore, ee=`${H.compositeScore}/100 value (${H.tier})`);
+    B.push({
+      entry:p, player:w, evaluation:H, selected:!!p.selectedKeeper&&k, eligible:k, ineligibleReason:ue, keeperCost:G, marketValue:z, surplusScore:X, surplusLabel:ee, yearsKept:U, draftRoundRaw:j, auctionSalaryRaw:$
+    })
+  }
+  B.sort((p, w)=>p.eligible!==w.eligible?p.eligible?-1:1:w.surplusScore-p.surplusScore);
+  const A=B.filter(p=>p.selected), _=Number(A.reduce((p, w)=>p+w.surplusScore, 0).toFixed(1)), g=f.mode==="auction_salary"?A.reduce((p, w)=>p+w.keeperCost, 0):0, d=Math.max(0, f.salaryBudget-g), h=[];
+  if(f.mode==="round_cost") {
+    const p=new Map;
+    for(const w of A) {
+      const H=p.get(w.keeperCost)??[];
+      H.push(w.player.name), p.set(w.keeperCost, H)
+    }
+    p.forEach((w, H)=> {
+      w.length>1&&h.push({round:H,playerNames:w})
+    }), h.sort((w, H)=>w.round-H.round)
+  }
+  return {
+    evaluations:B, selectedKeepers:A, totalSurplus:_, totalSalaryUsed:g, remainingSalary:d, roundConflicts:h, isOverLimit:A.length>f.maxKeepers, isOverBudget:f.mode==="auction_salary"&&g>f.salaryBudget
+  }
+}
+function Ep(o, y) {
+  const f=o.filter(T=>T.eligible&&(y.mode==="flat_count"||T.surplusScore>-1)).sort((T, B)=>B.surplusScore-T.surplusScore), r=[];
+  let S=0;
+  for(const T of f) {
+    if(r.length>=y.maxKeepers)break;
+    y.mode==="auction_salary"&&S+T.keeperCost>y.salaryBudget*.72||(r.push(T.player.id), S+=T.keeperCost)
+  }
+  return r
+}
+function Lh(o) {
+  return!o||o<1||o>20?0:Math.round(92*Math.exp(-.15*(o-1)))
+}
+function Ph(o, y, f, r, S, T, B, A, _, g) {
+  const d=no(o, T, B, A), h=new Set(d.get(y.id)?.needs??[]), p=new Set(d.get(f.id)?.needs??[]), w=r.map(P=>T.get(P)).filter(P=>!!P), H=S.map(P=>T.get(P)).filter(P=>!!P);
+  const myKept=y.roster.filter(P=>P.selectedKeeper||P.isKeeper).map(P=>T.get(P.playerId)).filter(Boolean);
+  const openPosSet=myKept.length>0?new Set(computeKeeperCoreAnalysis(myKept, B, A).posCoverage.filter(x=>x.missing>0).map(x=>x.pos)):new Set;
+  const sumBy=(arr, fn)=>arr.reduce((acc, pl)=>acc+fn(pl), 0);
+  const projGive=Math.round(sumBy(w, pl=>pl.projScore??A.get(pl.id)?.projOnlyScore??50)), projRec=Math.round(sumBy(H, pl=>pl.projScore??A.get(pl.id)?.projOnlyScore??50));
+  const ecrGive=Math.round(sumBy(w, pl=>pl.ecrScore??50)), ecrRec=Math.round(sumBy(H, pl=>pl.ecrScore??50));
+  const scarGive=Number(sumBy(w, pl=>pl.scarcityBonus??0).toFixed(1)), scarRec=Number(sumBy(H, pl=>pl.scarcityBonus??0).toFixed(1));
+  const dynGive=Math.round(sumBy(w, pl=>pl.dynastyScore??50)), dynRec=Math.round(sumBy(H, pl=>pl.dynastyScore??50));
+  const posNeedHits=H.filter(pl=>pl.positions.some(ps=>openPosSet.has(ps))).length-w.filter(pl=>pl.positions.some(ps=>openPosSet.has(ps))).length;
+  const U=w.reduce((P, je)=>P+(A.get(je.id)?.compositeScore??50), 0), j=H.reduce((P, je)=>P+(A.get(je.id)?.compositeScore??50), 0), O=w.length>H.length&&H.length===1?6:H.length>w.length&&w.length===1?-6:0, needsAdj=Math.round(posNeedHits*3.5), J=Math.round(U+Lh(g?.givePickRound)), $=Math.round(j+Lh(g?.receivePickRound)+O+needsAdj), k=$-J, ue=Math.max(10, Math.min(100, Math.round(100-Math.abs(k)/Math.max(40, (J+$)/2)*165)));
+  let G="Fair Deal";
+  k>=14?G="Clear Win":k>=5?G="Slight Edge":k<=-14?G="Avoid":k<=-5&&(G="Slight Overpay");
+  const z=y.roster.map(P=>P.playerId), X=[...z.filter(P=>!r.includes(P)), ...S], ee=f.roster.map(P=>P.playerId), he=[...ee.filter(P=>!S.includes(P)), ...r], be=qa(z, T, B), xe=qa(X, T, B), Be=qa(ee, T, B), oe=qa(he, T, B), ge=(P, je, I)=>B.map(fe=> {
+    const ht=P[fe.key]??0, Yt=je[fe.key]??0, Ct=Yt-ht, ft=fe.higherIsBetter?Ct>5e-4:Ct<-5e-4;
+    return {
+      category:fe, before:ht, after:Yt, delta:Ct, improved:ft, beforeFormatted:ya(ht, fe), afterFormatted:ya(Yt, fe), wasNeed:I.has(fe.key)
+    }
+  }), V=ge(be, xe, h), te=ge(Be, oe, p), ie=to(y, T, _, A, o.length), ye=to(f, T, _, A, o.length), Se=w.reduce((P, je)=>P+Math.max(0, ie.evaluations.find(I=>I.player.id===je.id)?.surplusScore??0), 0), tt=H.reduce((P, je)=>P+Math.max(0, ye.evaluations.find(I=>I.player.id===je.id)?.surplusScore??0), 0), Q=Number((tt-Se).toFixed(1)), re=[], v=V.filter(P=>P.improved&&P.wasNeed).map(P=>P.category.key), Z=te.filter(P=>P.improved&&P.wasNeed).map(P=>P.category.key);
+  v.length>0&&re.push(`Directly upgrades your team weaknesses in ${v.join(", ")}.`), Z.length>0&&re.push(`Strong acceptance appeal: boosts ${f.name}'s weak spots in ${Z.join(", ")}.`), Q>=2?re.push(`Keeper win: adds +${Q} keeper surplus value.`):Q<=-2&&re.push(`Keeper caution: gives away ${Math.abs(Q)} keeper surplus value.`), w.length>H.length&&H.length>0&&re.push("Consolidates roster spots so you can scoop a top free agent.");
+  const ce=[...w.map(P=>P.name), ...g?.givePickRound?[`Rd ${g.givePickRound} Pick`]:[]].join(" + "), ae=[...H.map(P=>P.name), ...g?.receivePickRound?[`Rd ${g.receivePickRound} Pick`]:[]].join(" + "), Ee=`Hey ${f.manager||f.name} — looks like your squad could use a boost in ${Z.length>0?Z.join("/"):"category balance"}. Would you consider ${ce||"my side"} for ${ae||"your side"}? Helps both of us where we're thin.`;
+  const breakdown= {
+    projDelta:projRec-projGive, ecrDelta:ecrRec-ecrGive, scarcityDelta:Number((scarRec-scarGive).toFixed(1)), dynastyDelta:dynRec-dynGive, posNeedHits, needsHits:v.length
+  };
+  Math.abs(breakdown.scarcityDelta)>=2&&re.push(breakdown.scarcityDelta>0?`Position scarcity win (+${breakdown.scarcityDelta}): acquiring scarcer positional eligibility.`:`Position scarcity cost (${breakdown.scarcityDelta}): giving up scarcer positions.`);
+  Math.abs(breakdown.ecrDelta)>=6&&re.push(breakdown.ecrDelta>0?`ECR consensus edge (+${breakdown.ecrDelta} ECR value).`:`ECR consensus caution (${breakdown.ecrDelta} ECR value).`);
+  posNeedHits>0&&re.push(`Fills ${posNeedHits} open post-keeper roster position${posNeedHits>1?"s":""}.`);
+  return {
+    givePlayers:w, receivePlayers:H, breakdown, givePickRound:g?.givePickRound, receivePickRound:g?.receivePickRound, giveValue:J, receiveValue:$, netValueDelta:k, fairnessScore:ue, verdict:G, userCategoryDeltas:V, partnerCategoryDeltas:te, keeperSurplusDelta:Q, insights:re, pitchText:Ee
+  }
+}
+function Ap(o, y, f, r, S, T) {
+  const B=no(o, f, r, S), A=new Set(B.get(y.id)?.needs??[]), _=new Set(B.get(y.id)?.strengths??[]), g=[], d=y.roster.map(h=>f.get(h.playerId)).filter(h=>!!(h&&(S.get(h.id)?.compositeScore??0)>=48)).slice(0, 14);
+  for(const h of o) {
+    if(h.id===y.id||h.roster.length===0)continue;
+    const p=new Set(B.get(h.id)?.needs??[]), w=h.roster.map(U=>f.get(U.playerId)).filter(U=>!!(U&&(S.get(U.id)?.compositeScore??0)>=50)).slice(0, 14);
+    let H=null;
+    for(const U of d) {
+      const j=S.get(U.id);
+      if(j)for(const O of w) {
+        const J=S.get(O.id);
+        if(!J||Math.abs(j.compositeScore-J.compositeScore)>15)continue;
+        let $=0, k=0;
+        const ue=[], G=[];
+        for(const he of r) {
+          const be=J.categoryZ[he.key]??0, xe=j.categoryZ[he.key]??0;
+          A.has(he.key)&&be-xe>=.4&&($+=be-xe, ue.push(he.key)), p.has(he.key)&&xe-be>=.4&&(k+=xe-be, G.push(he.key)), _.has(he.key)&&xe>=.6&&p.has(he.key)&&(k+=.35)
+        }
+        if($<=.3&&A.size>0)continue;
+        const z=Ph(o, y, h, [U.id], [O.id], f, r, S, T), X=Math.min(98, Math.round(z.fairnessScore*.45+Math.min(35, $*14)+Math.min(25, k*11)+(z.netValueDelta>=0?4:0))), ee= {
+          id:`sug-${h.id}-${U.id}-${O.id}`, partnerTeam:h, givePlayers:[U], receivePlayers:[O], fitScore:X, analysis:z, headline:ue.length>0?`Acquire ${O.name} to boost ${ue.slice(0,3).join(", ")}`:`Swap ${U.name} for ${O.name}`, whyPartnerAccepts:G.length>0?`${h.name} needs ${G.slice(0,3).join(", ")} and gets an immediate lift from ${U.name}.`:`Balanced fair-value deal (${z.fairnessScore}% fair) that reshapes both rosters.`
+        };
+        (!H||ee.fitScore>H.fitScore)&&(H=ee)
+      }
+    }
+    H&&g.push(H)
+  }
+  return g.sort((h, p)=>p.fitScore-h.fitScore)
+}
+const _p = "https://www.googleapis.com/auth/drive.file";
+const qh = "https://accounts.google.com/gsi/client";
+const GDRIVE_TOKEN_KEY = "rosteriq_gdrive_token_v1";
+let Ui = null;
+let hu = 0;
+function restoreDriveToken() {
+  try {
+    const raw = localStorage.getItem(GDRIVE_TOKEN_KEY);
+    if (!raw) return;
+    const parsed = JSON.parse(raw);
+    if (parsed?.accessToken && Number(parsed.expiresAt) > Date.now() + 60000) {
+      Ui = parsed.accessToken;
+      hu = Number(parsed.expiresAt);
+    }
+  } catch {}
+}
+restoreDriveToken();
+function persistDriveToken(token, expiresAt) {
+  Ui = token;
+  hu = expiresAt;
+  try {
+    if (token && expiresAt) {
+      localStorage.setItem(GDRIVE_TOKEN_KEY, JSON.stringify({ accessToken: token, expiresAt }));
+    } else {
+      localStorage.removeItem(GDRIVE_TOKEN_KEY);
+    }
+  } catch {}
+}
+function Dp() {
+  return window.google?.accounts?.oauth2
+  ? Promise.resolve()
+  : new Promise((o, y) => {
+    const f = document.querySelector(`script[src="${qh}"]`);
+    if (f) {
+      f.addEventListener("load", () => o(), { once: !0 });
+      f.addEventListener("error", () => y(new Error("Failed to load Google Sign-In script.")), { once: !0 });
+      return;
+    }
+    const r = document.createElement("script");
+    r.src = qh;
+    r.async = !0;
+    r.defer = !0;
+    r.onload = () => o();
+    r.onerror = () => y(new Error("Failed to load Google Identity Services script."));
+    document.head.appendChild(r);
+  });
+}
+function Op() {
+  if (!Ui) restoreDriveToken();
+  return !!(Ui && Date.now() < hu - 30000);
+}
+function Rp() {
+  persistDriveToken(null, 0);
+}
+async function fetchDriveUserEmail(token) {
+  try {
+    const res = await fetch("https://www.googleapis.com/drive/v3/about?fields=user(emailAddress)", {
+      headers: { Authorization: `Bearer ${token}` }
+    });
+    if (!res.ok) return null;
+    const data = await res.json().catch(() => null);
+    return data?.user?.emailAddress || null;
+  } catch {
+    return null;
+  }
+}
+async function ey(o, y = !0, loginHint = "") {
+  if (!o.trim()) throw new Error("Enter your Google OAuth Client ID first.");
+  if (!Ui) restoreDriveToken();
+  if (Ui && Date.now() < hu - 60000) return Ui;
+  await Dp();
+  const f = window.google?.accounts?.oauth2;
+  if (!f) throw new Error("Google Identity Services failed to initialize.");
+  return new Promise((r, S) => {
+    const opts = {
+      client_id: o.trim(), scope: _p, callback: (B) => {
+        if (B.error || !B.access_token) {
+          S(new Error(B.error_description || B.error || "Google sign-in was cancelled or failed."));
+          return;
+        }
+        const exp = Date.now() + Number(B.expires_in || 3500) * 1000;
+        persistDriveToken(B.access_token, exp);
+        r(B.access_token);
+      }, error_callback: (err) => {
+        S(new Error(err?.message || err?.type || "Google sign-in popup was blocked or cancelled."));
+      }
+    };
+    if (loginHint) opts.hint = loginHint;
+    f.initTokenClient(opts).requestAccessToken({ prompt: y ? "select_account" : "" });
+  });
+}
+async function ty(o, y) {
+  const f=encodeURIComponent(`name='${y.replace(/'/g,"\\'")}' and trashed=false`),r=await fetch(`https://www.googleapis.com/drive/v3/files?q=${f}&fields=files(id,name,modifiedTime)&spaces=drive`,{headers:{Authorization:`Bearer ${o}`}});if(!r.ok){const T=await r.json().catch(()=>({}));throw new Error(T.error?.message||`Google Drive search failed (HTTP ${r.status})`)}return(await r.json()).files?.[0]?.id??null}async function Yh(o,y,f=!0){const r=await ey(o.clientId,f,o.loginHint||""),S=o.fileName||"rosteriq-mlb-league.json";let T=o.fileId||await ty(r,S);const ts=y.updatedAt&&y.updatedAt!=="1970-01-01T00:00:00.000Z"?y.updatedAt:new Date().toISOString(),B=JSON.stringify({...y,appVersion:APP_VERSION,updatedAt:ts},null,2);if(T){const A=await fetch(`https://www.googleapis.com/upload/drive/v3/files/${T}?uploadType=media`,{method:"PATCH",headers:{Authorization:`Bearer ${r}`,"Content-Type":"application/json"},body:B});if(A.status===404)T=null;else if(!A.ok){const _=await A.json().catch(()=>({}));throw new Error(_.error?.message||`Google Drive save failed (HTTP ${A.status})`)}}if(!T){const A="rosteriq_drive_boundary_"+Date.now(),_=JSON.stringify({name:S,mimeType:"application/json"}),g=`--${A}\r
+Content-Type: application/json; charset=UTF-8\r
+\r
+${_}\r
+--${A}\r
+Content-Type: application/json\r
+\r
+${B}\r
+--${A}--`,d=await fetch("https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id",{method:"POST",headers:{Authorization:`Bearer ${r}`,"Content-Type":`multipart/related; boundary=${A}`},body:g}),h=await d.json().catch(()=>({}));if(!d.ok||!h.id)throw new Error(h.error?.message||`Google Drive create file failed (HTTP ${d.status})`);T=h.id}return{fileId:T,syncedAt:new Date().toISOString()}}async function Bp(o,y=!0){const f=await ey(o.clientId,y,o.loginHint||""),r=o.fileName||"rosteriq-mlb-league.json",S=o.fileId||await ty(f,r);if(!S)return{fileId:null,state:null};const T=await fetch(`https://www.googleapis.com/drive/v3/files/${S}?alt=media`,{headers:{Authorization:`Bearer ${f}`}});if(!T.ok){const A=await T.json().catch(()=>({}));throw new Error(A.error?.message||`Google Drive load failed (HTTP ${T.status})`)}const B=await T.json();return{fileId:S,state:B}}
+function leagueHasUserData(st){
+  if(!st||typeof st!="object")return!1;
+  if(Array.isArray(st.teams)&&(st.teams.length>1||st.teams.some(t=>Array.isArray(t.roster)&&t.roster.length>0)))return!0;
+  if(st.draftPlan&&((st.draftPlan.cheatSheet?.length||0)>0||(st.draftPlan.otherKeepers?.length||0)>0||(st.draftPlan.queueIds?.length||0)>0||Object.keys(st.draftPlan.myPicks||{}).length>0))return!0;
+  if((st.watchlist?.length||0)>0||(st.leagueNotes?.length||0)>0||Object.keys(st.playerNotes||{}).length>0)return!0;
+  return!1;
+}
+function parseSyncTs(v){const t=v?Date.parse(v):0;return Number.isFinite(t)?t:0}
+async function smartSyncDrive(cfg,localState,interactive=!0){
+  const tok=await ey(cfg.clientId,interactive,cfg.loginHint||"");const userEmail=cfg.loginHint||await fetchDriveUserEmail(tok);
+  const fname=cfg.fileName||"rosteriq-mlb-league.json";
+  let fid=cfg.fileId||await ty(tok,fname);
+  let remoteState=null,remoteMetaTs=0;
+  if(fid){
+    const metaRes=await fetch(`https://www.googleapis.com/drive/v3/files/${fid}?fields=id,modifiedTime,trashed`,{headers:{Authorization:`Bearer ${tok}`}});
+    if(metaRes.status===404){fid=null}
+    else if(metaRes.ok){
+      const meta=await metaRes.json().catch(()=>({}));
+      if(meta.trashed){fid=null}else{remoteMetaTs=parseSyncTs(meta.modifiedTime)}
+    }
+  }
+  if(fid){
+    const dl=await fetch(`https://www.googleapis.com/drive/v3/files/${fid}?alt=media`,{headers:{Authorization:`Bearer ${tok}`}});
+    if(dl.status===404){fid=null}
+    else if(!dl.ok){const e=await dl.json().catch(()=>({}));throw new Error(e.error?.message||`Google Drive read failed (HTTP ${dl.status})`)}
+    else{remoteState=await dl.json().catch(()=>null)}
+  }
+  const localHas=leagueHasUserData(localState);
+  const remoteHas=leagueHasUserData(remoteState);
+  const localTs=localHas?parseSyncTs(localState?.updatedAt):0;
+  const remoteTs=remoteState?Math.max(parseSyncTs(remoteState.updatedAt),remoteMetaTs):0;
+
+  if(remoteState&&remoteHas&&(!localHas||remoteTs>localTs+1500)){
+    const mergedTs=remoteState.updatedAt||new Date(remoteTs).toISOString();
+    return{action:"pulled",fileId:fid,loginHint:userEmail||cfg.loginHint||"",state:{...remoteState,updatedAt:mergedTs},syncedAt:new Date().toISOString(),remoteUpdatedAt:mergedTs};
+  }
+  if(!remoteState||localTs>remoteTs+1500||(localHas&&!remoteHas)){
+    const pushState={...localState,updatedAt:localTs?localState.updatedAt:new Date().toISOString()};
+    const saved=await Yh({...cfg,fileId:fid||cfg.fileId},pushState,!1);
+    return{action:"pushed",fileId:saved.fileId,loginHint:userEmail||cfg.loginHint||"",state:pushState,syncedAt:saved.syncedAt,remoteUpdatedAt:pushState.updatedAt};
+  }
+  return{action:"up_to_date",fileId:fid,loginHint:userEmail||cfg.loginHint||"",state:localState,syncedAt:new Date().toISOString(),remoteUpdatedAt:remoteState?.updatedAt||localState?.updatedAt};
+}const ly="rosteriq_mlb_league_v2",ay="rosteriq_gdrive_config_v2",ny="rosteriq_mlb_live_cache_v2";function wp(){const o=new Date,y=o.getDay(),f=y===0?-6:1-y,r=new Date(o);r.setDate(o.getDate()+f);const S=new Date(r);S.setDate(r.getDate()+6);const T=B=>B.toISOString().slice(0,10);return{startDate:T(r),endDate:T(S)}}function iy(){const{startDate:o,endDate:y}=wp();return{version:2,updatedAt:"1970-01-01T00:00:00.000Z",leagueName:"My MLB Keeper League",season:new Date().getFullYear(),format:"h2h_categories",enabledCategoryKeys:[...bp],keeperRules:{mode:"round_cost",maxKeepers:5,roundPenalty:1,undraftedRound:15,salaryInflation:5,salaryBudget:260,maxYearsKept:3},teams:[{id:"team-my-squad",name:"My Team",manager:"Me",isUser:!0,wins:0,losses:0,ties:0,faabRemaining:100,waiverPriority:1,roster:[]}],activeMatchup:{opponentTeamId:"",startDate:o,endDate:y,weekLabel:"Current Week"},playerNotes:{},leagueNotes:[],watchlist:[],savedTrades:[]}}function Up(){const o=iy();try{const y=localStorage.getItem(ly);if(!y)return o;const f=JSON.parse(y),r=Array.isArray(f.teams)&&f.teams.length>0?f.teams:o.teams;return r.some(S=>S.isUser)||(r[0].isUser=!0),{...o,...f,teams:r,enabledCategoryKeys:Array.isArray(f.enabledCategoryKeys)&&f.enabledCategoryKeys.length>0?f.enabledCategoryKeys:o.enabledCategoryKeys,keeperRules:{...o.keeperRules,...f.keeperRules??{}},activeMatchup:{...o.activeMatchup,...f.activeMatchup??{}},playerNotes:f.playerNotes??{},leagueNotes:f.leagueNotes??[],watchlist:f.watchlist??[],savedTrades:f.savedTrades??[],yahooPositions:f.yahooPositions??{},draftPlan:{rounds:18,draftSlot:1,snake:!0,syncKeepers:!0,myPicks:{},takenIds:[],queueIds:[],otherKeepers:[],cheatSheet:[],...f.draftPlan??{}}}}catch{return o}}function Hp(o){try{localStorage.setItem(ly,JSON.stringify(o))}catch{}}function Lp(){const m=(document.querySelector('meta[name="google-client-id"]')?.getAttribute("content")||"").trim();let h="";try{const p=new URLSearchParams((window.location.hash||"").replace(/^#/,""));h=(p.get("driveClientId")||"").trim();if(h){p.delete("driveClientId");const r=p.toString();window.history.replaceState(null,"",window.location.pathname+window.location.search+(r?"#"+r:""))}}catch{}const o={clientId:h||m,fileName:"rosteriq-mlb-league.json",autoSync:!0};try{const y=localStorage.getItem(ay),c=y?{...o,...JSON.parse(y)}:o;return h?(c.clientId=h,localStorage.setItem(ay,JSON.stringify(c))):!c.clientId&&m&&(c.clientId=m),c}catch{return o}}function Gh(o){try{localStorage.setItem(ay,JSON.stringify(o))}catch{}}function qp(){try{const o=localStorage.getItem(ny);if(!o)return null;const y=JSON.parse(o);return!Array.isArray(y.players)||y.players.length===0?null:y}catch{return null}}function Yp(o){try{localStorage.setItem(ny,JSON.stringify(o))}catch{}}function Gp(o){return JSON.stringify(o,null,2)}function kp(o){const y=JSON.parse(o);if(!y||typeof y!="object"||!Array.isArray(y.teams))throw new Error("Invalid RosterIQ league backup file.");return{...iy(),...y,version:2,updatedAt:new Date().toISOString()}}
+
+export {
+  APP_VERSION,
+  APP_BUILD_DATE,
+  _n,
+  eo,
+  bp,
+  Te,
+  $h,
+  Hh,
+  Ih,
+  xp,
+  Sp,
+  mu,
+  jp,
+  Np,
+  Ri,
+  Tp,
+  Mp,
+  ya,
+  Bi,
+  Fh,
+  zp,
+  ROSTERIQ_ECR_2027,
+  POS_SCARCITY_BONUS,
+  getPlayerScarcity,
+  ROSTERIQ_PROSPECTS,
+  build2027Proj,
+  enrichMlbWithProspectsAndDynasty,
+  format2027Line,
+  computeKeeperCoreAnalysis,
+  qa,
+  no,
+  Cp,
+  Wh,
+  to,
+  Ep,
+  Lh,
+  Ph,
+  Ap,
+  _p,
+  qh,
+  Dp,
+  Op,
+  Rp,
+  ey,
+  ty,
+  Yh,
+  Bp,
+  leagueHasUserData,
+  parseSyncTs,
+  smartSyncDrive,
+  ly,
+  ay,
+  ny,
+  wp,
+  iy,
+  Up,
+  Hp,
+  Lp,
+  Gh,
+  qp,
+  Yp,
+  Gp,
+  kp
+};
