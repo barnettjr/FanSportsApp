@@ -3,7 +3,9 @@
 A **\$0/month**, single-file (`index.html`) **MLB-only** fantasy baseball companion app built for **GitHub Pages**, Mac, and Phone ("Add to Home Screen").
 
 ## Key Features
-- **Live Official MLB Stats (`statsapi.mlb.com`):** Automatically pulls up-to-date hitting and pitching stats for every active MLB player (~1,500+ players) directly in your browser — zero API key, zero backend, zero demo data.
+- **2027 Projections & Live MLB Stats (`statsapi.mlb.com`):** Switch anytime between **2027 Proj** (age-adjusted, mean-regressed 2027 stat projections for every MLB player + top prospects) and live official MLB season stats (~1,500+ players) directly in your browser — zero API key, zero backend.
+- **Top MLB Prospects & Dynasty Rankings:** Includes 56 curated top MLB prospects (with Prospect Rank, FV grade, ETA, and 2027 projected stats) merged seamlessly into the player pool, plus 1–100 **Dynasty Values & Rankings** across every MLB player and prospect.
+- **2027 Draft Planner:** Snake or linear round-by-round draft board with automatic Keeper round locking, Next Pick Advisor (Dynasty Value + category needs), Target Queue, Taken tracking, and 1-click sync to your roster.
 - **3 Ways to Import & Maintain Rosters:**
   1. **CSV / Spreadsheet / Text Paste Import** (auto-matches names & keeper rounds to live MLB players)
   2. **Screenshot OCR Scanner** (upload or `Cmd+V` paste any Yahoo roster screenshot — scanned privately in your browser via Tesseract.js)
