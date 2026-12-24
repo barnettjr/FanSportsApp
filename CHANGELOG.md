@@ -1,5 +1,12 @@
 # RosterIQ Changelog
 
+## v2.3.0 — 2026-12-24
+- **All-MLB Player Leaderboard Tab:** New dedicated **Leaderboard** view showing all 1,600+ MLB players & prospects (including taken/rostered and kept players), with pool/position/stat filters and full click-to-sort on every column.
+- **Click-to-Sort Columns Across Tables:** Clicking any column header in Rosters, Leaderboard, Dynasty Rankings, Keeper Board, and League Keepers toggles ascending/descending sort with active `▲`/`▼` indicators.
+- **Free Agents & Trade Lab Stat Search + Multi-Sort:** Filter by stat thresholds (`Stat ≥ / ≤ value` or inline queries like `HR>=25`, `ERA<=3.5`) and sort by Team Fit, 2027 ECR, Dynasty Value, Overall Value, or any Stat Leader in both Free Agents and Trade Lab (Analyzer + Trade Finder).
+- **Roster Text Copy Button:** Added a 1-click **Copy Roster** button in Rosters that copies a clean, grouped plain-text Hitter/Pitcher roster summary.
+- **Streamlined Draft Planner & Keeper Removal:** Removed the unused Draft Board subtab/buttons from Draft Planner, and added a **Remove** button on every keeper row in League Keepers (both rival and roster keepers) plus `×` unkeep buttons on Locked Keeper Core pills.
+
 ## v2.2.0 — 2026-12-24
 - **Modular, Human-Readable Codebase:** Split the single-file bundle into clean, formatted files that still run directly on GitHub Pages with zero build step:
   - `index.html` — semantic HTML shell with version metadata & cache-busted asset links
