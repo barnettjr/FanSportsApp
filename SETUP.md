@@ -25,7 +25,10 @@ Google Drive sync uses **Google Identity Services** directly in your browser (`d
    - **Application type:** `Web application`
    - **Authorized JavaScript origins:** Add `https://barnettjr.github.io`
    - Click **Create** and copy the **Client ID** (`...apps.googleusercontent.com`).
-5. Open `https://barnettjr.github.io/FanSportsApp/` → tap **Google Drive** → paste your Client ID → tap **Save to Google Drive** (or **Load from Google Drive** on your phone!).
+5. **Make it 1-click Google Login on every device (recommended):**
+   - Paste your Client ID into `<meta name="google-client-id" content="YOUR_CLIENT_ID_HERE" />` near the top of `index.html` and commit/push to GitHub. (An OAuth Web Client ID is public — no secret is involved.)
+   - From then on, tapping **Drive** on your Mac or phone goes straight to **Sign in with Google** with zero setup!
+   - Alternatively, paste the Client ID in the **Drive** dialog once on your Mac and click **Copy Phone Login Link** to auto-configure your phone with one tap.
 
 ---
 
