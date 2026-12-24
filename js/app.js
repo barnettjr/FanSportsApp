@@ -587,16 +587,10 @@ function compareByStat(a, b, statKey, dir = "desc") {
   return dir === "asc" ? va - vb : vb - va;
 }
 
-function formatRosterAsText(team, players, evals) {
+function formatRosterAsText(team, players) {
   const hitters = players.filter((p) => p.isHitter && !(p.isPitcher && !p.isHitter));
   const pitchers = players.filter((p) => p.isPitcher && !p.isHitter);
-  const fmtPlayer = (p) => {
-    const val = evals.get(p.id)?.compositeScore ?? "—";
-    const line = p.isPitcher && !p.isHitter
-      ? `${Math.round(p.volume?.ip || 0)} IP, ${p.stats?.K ?? 0} K, ${(p.stats?.ERA ?? 0).toFixed(2)} ERA, ${(p.stats?.WHIP ?? 0).toFixed(2)} WHIP${(p.stats?.SV ?? 0) >= 5 ? `, ${p.stats.SV} SV` : `, ${p.stats?.W ?? 0} W`}`
-      : `${p.stats?.HR ?? 0} HR, ${p.stats?.RBI ?? 0} RBI, ${p.stats?.R ?? 0} R, ${p.stats?.SB ?? 0} SB, .${String(Math.round((p.stats?.AVG ?? 0) * 1000)).padStart(3, "0")} AVG`;
-    return `- ${p.name} (${p.positions.join("/")}, ${p.proTeam}) | Val ${val} | ECR #${p.ecrRank || "—"} | ${line}`;
-  };
+  const fmtPlayer = (p) => `- ${p.name} (${p.positions.join("/")}, ${p.proTeam})`;
   const parts = [`${team.name} Roster (${players.length} players)`];
   if (hitters.length > 0) {
     parts.push("", `HITTERS (${hitters.length})`, ...hitters.map(fmtPlayer));
