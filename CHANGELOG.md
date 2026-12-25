@@ -1,5 +1,12 @@
 # RosterIQ Changelog
 
+## v2.5.0 — 2026-12-25
+- **Mobile-Only Native App Redesign (Desktop 100% Untouched):**
+  - **4 Pinned Mobile Bottom Tabs + “More” Sheet:** Pinned **Scores**, **Rosters**, **FAs**, and **Leaders** on the mobile bottom bar, plus a **More** bottom sheet drawer housing **Draft Planner**, **Dynasty Rankings**, **Keeper Planner**, **Trade Lab**, **Notes & Watchlist**, **Google Drive Sync**, and **Refresh MLB**.
+  - **4-Tab Player Detail Bottom Sheet:** On mobile, Player Cards now include a native drag handle and 4 sticky internal tabs (**Overview**, **Statcast**, **History**, **News & Notes**) for effortless thumb navigation without endless vertical scrolling.
+  - **Mobile Card Views (`Cards | Table` Toggle):** Added compact, color-graded mobile Player Cards with a 1-tap `Cards | Table` switch on **Rosters**, **Leaderboard**, **Dynasty Rankings**, and **Keeper Planner** (with touch `− / +` round & years steppers).
+  - **Focused Mobile Flows Across All 9 Screens:** Matchup-first 3-column **Scoreboard**; collapsible Team Settings on **Rosters**; slide-up **Filters** bottom sheet + collapsible `Why add ▾` on **Free Agents**; collapsible `Post-Keeper Needs` bar & single-position horizontal tab bar on **Draft Planner**; slim summary banner on **Dynasty**; collapsible `Edit Rules ▾` bar on **Keepers**; 2-step `1. You Give` / `2. You Get` builder + **Sticky Floating Verdict Bar** & breakdown sheet on **Trade Lab**; and 3-way segmented tabs (`Notes | Watch | Strategy`) on **Notes & Watchlist**.
+
 ## v2.4.1 — 2026-12-24
 - **Strict 60-Day News Cutoff & Newest-First Sorting:** Expert News feeds now query `when:60d` and strictly filter out any article older than 60 days (2 months) client-side with Safari-safe date parsing, sorted newest-first.
 - **15-Minute Live Intel Auto-Refresh:** Player Card live sabermetrics, pitch arsenal, and news feeds automatically expire and re-fetch after 15 minutes instead of caching for the entire browser session.

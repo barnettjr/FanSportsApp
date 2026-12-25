@@ -1,5 +1,5 @@
 /**
- * RosterIQ Application & UI Views (v2.4.1 • 2026-12-24)
+ * RosterIQ Application & UI Views (v2.5.0 • 2026-12-25)
  * ---------------------------------------------------------------------------
  * - AppProvider context with newest-wins Auto-Sync (load, focus, edits/notes, pagehide)
  * - Responsive desktop sidebar & touch-friendly mobile navigation shell
@@ -50,7 +50,7 @@ import {
   Yv,
   Dn,
   Vv
-} from "./vendor.js?v=2.4.1";
+} from "./vendor.js?v=2.5.0";
 
 import {
   APP_VERSION,
@@ -116,7 +116,7 @@ import {
   Yp,
   Gp,
   kp
-} from "./engine.js?v=2.4.1";
+} from "./engine.js?v=2.5.0";
 
 import {
   gradeMetric,
@@ -124,7 +124,7 @@ import {
   getProspectScoutReport,
   fetchPlayerDeepIntel,
   getResearchLinks
-} from "./analytics.js?v=2.4.1";
+} from "./analytics.js?v=2.5.0";
 
 const sy=L.createContext(null);
 function Vp({children:o}) {
@@ -610,6 +610,58 @@ function formatRosterAsText(team, players) {
   return parts.join("\n");
 }
 
+function useIsMobile(maxWidth = 767) {
+  const getMatch = () => typeof window !== "undefined" && typeof window.matchMedia === "function"
+    ? window.matchMedia(`(max-width: ${maxWidth}px)`).matches
+    : !1;
+  const [isMob, setIsMob] = L.useState(getMatch);
+  L.useEffect(() => {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") return;
+    const mq = window.matchMedia(`(max-width: ${maxWidth}px)`);
+    const onChange = (e) => setIsMob(e.matches);
+    setIsMob(mq.matches);
+    mq.addEventListener ? mq.addEventListener("change", onChange) : mq.addListener(onChange);
+    return () => {
+      mq.removeEventListener ? mq.removeEventListener("change", onChange) : mq.removeListener(onChange);
+    };
+  }, [maxWidth]);
+  return isMob;
+}
+
+function MobileSheet({ open, onClose, title, subtitle, className = "", children }) {
+  if (!open) return null;
+  return s.jsx("div", {
+    className: `mobile-sheet-backdrop ${className}`,
+    role: "dialog",
+    "aria-modal": "true",
+    onClick: (e) => { if (e.target === e.currentTarget) onClose(); },
+    children: s.jsxs("div", {
+      className: "mobile-sheet-panel",
+      children: [
+        s.jsx("div", { className: "mobile-sheet-handle" }),
+        s.jsxs("div", {
+          style: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.5rem", padding: "0.25rem 1rem 0.6rem", borderBottom: "1px solid var(--border)" },
+          children: [
+            s.jsxs("div", {
+              style: { minInlineSize: 0 },
+              children: [
+                s.jsx("strong", { style: { fontSize: "0.98rem" }, children: title }),
+                subtitle && s.jsx("div", { className: "kpi-sub", children: subtitle })
+              ]
+            }),
+            s.jsx("button", {
+              type: "button", className: "btn btn-ghost btn-sm", onClick: onClose, "aria-label": "Close sheet",
+              children: s.jsx(Dn, { size: 18 })
+            })
+          ]
+        }),
+        s.jsx("div", { className: "mobile-sheet-body", children })
+      ]
+    })
+  });
+}
+
+const MOBILE_PINNED_IDS = ["dashboard", "roster", "waivers", "leaderboard"];
 const Zh=[{
   id:"dashboard", label:"Scoreboard", shortLabel:"Scores", icon:gv
 },
@@ -666,7 +718,11 @@ function Qv({children:o}) {
   const {
     mlbDb:y, mlbPlayers:f, isLoadingMlb:r, mlbError:S, refreshMlbStats:T, league:B, activeTab:A, setActiveTab:_, driveConfig:g, driveSignedIn:d, syncStatus, syncSmartDrive, isDriveBusy, setDriveModalOpen:h, notice:p, errorMsg:w, clearMessages:H, statMode, setStatMode
   }
-  =zl(), U=new Date().getFullYear(), j=[U, U-1, U-2];
+  =zl(), isMobile=useIsMobile(), [moreOpen, setMoreOpen]=L.useState(!1), U=new Date().getFullYear(), j=[U, U-1, U-2];
+  const pinnedTabs=Zh.filter(t=>MOBILE_PINNED_IDS.includes(t.id));
+  const moreTabs=Zh.filter(t=>!MOBILE_PINNED_IDS.includes(t.id));
+  const isInMore=moreTabs.some(t=>t.id===A);
+  const activeTabMeta=Zh.find(t=>t.id===A);
   return s.jsxs("div", {
     className:"app-shell", children:[s.jsxs("aside", {
       className:"desktop-sidebar", "aria-label":"Primary navigation", children:[s.jsxs("div", {
@@ -705,7 +761,12 @@ function Qv({children:o}) {
           className:"top-bar-left", children:[s.jsx("div", {
             className:"mobile-brand-mark", children:s.jsx(Xh, {size:28})
           }),
-          s.jsx("strong", {className:"top-bar-title",title:B.leagueName,children:B.leagueName}),
+          isMobile?s.jsxs("div", {
+            style:{minInlineSize:0,overflow:"hidden"}, children:[
+              s.jsx("div", {className:"top-bar-title",style:{fontWeight:800,lineHeight:1.15},children:activeTabMeta?.label||B.leagueName}),
+              s.jsx("div", {className:"kpi-sub",style:{fontSize:"0.68rem",whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"},children:B.leagueName})
+            ]
+          }):s.jsx("strong", {className:"top-bar-title",title:B.leagueName,children:B.leagueName}),
           s.jsx("span", {className:"badge badge-green top-bar-mlb-badge",children:"MLB"}),
           s.jsx("label", {
             htmlFor:"mlb-season-select", style:{position:"absolute",width:1,height:1,overflow:"hidden"}, children:"MLB Stats Season"
@@ -721,7 +782,7 @@ function Qv({children:o}) {
           })]
         }),
         s.jsxs("div", {
-          className:"top-bar-actions", children:[s.jsxs("button", {
+          className:"top-bar-actions", children:[!isMobile&&s.jsxs("button", {
             type:"button", className:"btn btn-secondary btn-sm", onClick:()=>void T(y?.season), disabled:r, "aria-label":"Refresh live MLB stats", title:"Pull latest live stats for all MLB players from statsapi.mlb.com", children:[s.jsx(Sv, {size:15,className:r?"spin":""}),
             s.jsx("span", {className:"top-bar-refresh-label",children:r?"Loading…":"Refresh MLB"})]
           }),
@@ -751,13 +812,64 @@ function Qv({children:o}) {
         }), o]
       })]
     }),
-    s.jsx("nav", {
-      className:"mobile-bottom-nav", "aria-label":"Mobile navigation", children:Zh.map(O=> {
-        const J=O.icon;
-        return s.jsxs("button", {
-          type:"button", className:`mobile-tab ${A===O.id?"active":""}`, "aria-current":A===O.id?"page":void 0, onClick:()=>_(O.id), children:[s.jsx(J, {size:19}),
-          s.jsx("span", {children:O.shortLabel})]
-        }, O.id)
+    s.jsxs("nav", {
+      className:"mobile-bottom-nav", "aria-label":"Mobile navigation", children:[
+        pinnedTabs.map(O=> {
+          const J=O.icon;
+          const act=A===O.id&&!moreOpen;
+          return s.jsxs("button", {
+            type:"button", className:`mobile-tab ${act?"active":""}`, "aria-current":act?"page":void 0, onClick:()=>{setMoreOpen(!1);_(O.id)}, children:[s.jsx(J, {size:19}),
+            s.jsx("span", {children:O.shortLabel})]
+          }, O.id)
+        }),
+        s.jsxs("button", {
+          type:"button", className:`mobile-tab ${moreOpen||isInMore?"active":""}`, "aria-expanded":moreOpen, onClick:()=>setMoreOpen(v=>!v), children:[
+            s.jsx(Tv, {size:19}),
+            s.jsx("span", {children:"More"})
+          ]
+        })
+      ]
+    }),
+    s.jsx(MobileSheet, {
+      open:moreOpen,
+      onClose:()=>setMoreOpen(!1),
+      title:"More Screens & Sync",
+      subtitle:`RosterIQ v${APP_VERSION} • ${f.length.toLocaleString()} MLB players`,
+      className:"mobile-only-nav-sheet",
+      children:s.jsxs(s.Fragment, {
+        children:[
+          s.jsx("div", {
+            className:"mobile-more-grid", children:moreTabs.map(O=> {
+              const J=O.icon;
+              return s.jsxs("button", {
+                type:"button", className:`mobile-more-tile ${A===O.id?"active":""}`, onClick:()=>{_(O.id);setMoreOpen(!1)}, children:[
+                  s.jsx(J, {size:18}),
+                  s.jsx("span", {children:O.label})
+                ]
+              }, O.id);
+            })
+          }),
+          s.jsxs("div", {
+            className:"m-player-card", style:{flexDirection:"row",alignItems:"center",justifyContent:"space-between",flexWrap:"wrap"}, children:[
+              s.jsxs("div", {
+                children:[
+                  s.jsx("div", {style:{fontWeight:700,fontSize:"0.86rem"},children:"Google Drive Auto-Sync"}),
+                  s.jsx("div", {className:`kpi-sub ${d?"text-green":""}`,children:d?"Connected • Newest wins":g.clientId?"Ready to sign in":"Setup in Drive settings"})
+                ]
+              }),
+              s.jsxs("div", {
+                className:"filter-row", children:[
+                  s.jsxs("button", {
+                    type:"button", className:"btn btn-secondary btn-sm", disabled:r, onClick:()=>{setMoreOpen(!1);void T(y?.season)}, children:[s.jsx(Sv, {size:14,className:r?"spin":""}), r?"Loading…":"Refresh MLB"]
+                  }),
+                  s.jsxs("button", {
+                    type:"button", className:"btn btn-primary btn-sm", onClick:()=>{setMoreOpen(!1);h(!0)}, children:[s.jsx(Vh, {size:14}), "Sync"]
+                  })
+                ]
+              })
+            ]
+          })
+        ]
       })
     })]
   })
@@ -896,16 +1008,17 @@ function Xv() {
   const {
     league:o, enabledCategories:y, inspectedPlayer:f, setInspectedPlayer:r, playerEvals:S, assignPlayerToTeam:T, getPlayerNote:B, upsertPlayerNote:A, isWatchlisted:_, toggleWatchlist:g, setPlayerPositions
   }
-  =zl();
+  =zl(), isMobile=useIsMobile();
   const d=L.useRef(null), [h, p]=L.useState(""), [w, H]=L.useState([]), [U, j]=L.useState(!1);
   const[hist, setHist]=L.useState(null), [histBusy, setHistBusy]=L.useState(!1), [showInj, setShowInj]=L.useState(!1);
   const[deepIntel, setDeepIntel]=L.useState(null), [intelBusy, setIntelBusy]=L.useState(!1);
+  const[mTab, setMTab]=L.useState("overview");
   L.useEffect(()=> {
     const G=d.current;
     if(G) {
       if(f) {
         const z=B(f.id);
-        p(z?.text??""), H(z?.tags??[]), j(!1), setShowInj(!1);
+        p(z?.text??""), H(z?.tags??[]), j(!1), setShowInj(!1), setMTab("overview");
         G.open||G.showModal();
         let active=!0;
         setHist(PLAYER_HISTORY_CACHE.get(f.id)||null);
@@ -951,9 +1064,14 @@ function Xv() {
   const isPit=!!(f&&f.isPitcher&&!f.isHitter);
   const risk=hist?.risk;
   const riskBadgeClass=risk?.level==="High"?"badge-rose":risk?.level==="Moderate"?"badge-amber":"badge-green";
+  const showOv=!isMobile||mTab==="overview";
+  const showSc=!isMobile||mTab==="statcast";
+  const showHi=!isMobile||mTab==="history";
+  const showNw=!isMobile||mTab==="news";
   return s.jsx("dialog", {
     ref:d, className:"app-dialog", "aria-labelledby":"player-dialog-title", onClose:()=>{d.current&&(d.current.returnValue=""),r(null)}, closedby:"any", children:f&&s.jsxs(s.Fragment, {
       children:[
+      isMobile&&s.jsx("div", {className:"mobile-sheet-handle"}),
       s.jsxs("div", {
         className:"dialog-header", children:[
         s.jsxs("div", {
@@ -968,9 +1086,9 @@ function Xv() {
               className:`badge ${scoreGradeChipClass(grades.expectedScore)}`, children:["Grade ", grades.overallGrade]
             }), grades&&s.jsx("span", {
               className:`badge ${signalBadgeClass(grades.signal)}`, children:grades.signal
-            }), f.ecrRank&&s.jsxs("span", {className:"badge badge-sky tabular",children:["ECR #",f.ecrRank]}), f.adp&&s.jsxs("span", {className:"badge badge-neutral tabular",children:["ADP ",f.adp]}), f.scarcityLabel&&f.scarcityBonus>0&&s.jsxs("span", {
+            }), !isMobile&&f.ecrRank&&s.jsxs("span", {className:"badge badge-sky tabular",children:["ECR #",f.ecrRank]}), !isMobile&&f.adp&&s.jsxs("span", {className:"badge badge-neutral tabular",children:["ADP ",f.adp]}), !isMobile&&f.scarcityLabel&&f.scarcityBonus>0&&s.jsxs("span", {
               className:"badge badge-purple", children:[f.scarcityLabel, " (+", f.scarcityBonus, ")"]
-            }), f.dynastyScore&&s.jsxs("span", {
+            }), !isMobile&&f.dynastyScore&&s.jsxs("span", {
               className:"badge badge-amber tabular", children:["Dynasty ", f.dynastyScore, "/100 (#", f.dynastyRank, ")"]
             }), f.isProspect&&s.jsxs("span", {
               className:"badge badge-purple", children:["Prospect #", f.prospectRank, " • ", f.prospectFv, " FV • ETA ", f.prospectEta]
@@ -978,8 +1096,8 @@ function Xv() {
               className:"badge badge-amber", children:[s.jsx(io, {size:12}), " Hot"]
             }),
             s.jsxs("button", {
-              type:"button", className:`badge ${risk?riskBadgeClass:"badge-neutral"}`, style:{cursor:"pointer",minBlockSize:"auto",padding:"0.2rem 0.55rem"}, onClick:()=>setShowInj(v=>!v), title:"Click to view MLB injury history & games missed", children:[
-              risk?.level==="High"||risk?.level==="Moderate"?s.jsx(Rv, {size:12}):null, histBusy?"Injury Risk…":risk?`Injury Risk: ${risk.level} (${risk.ilCount} IL) ${showInj?"▴":"▾"}`:"Injury Risk ▾"]
+              type:"button", className:`badge ${risk?riskBadgeClass:"badge-neutral"}`, style:{cursor:"pointer",minBlockSize:"auto",padding:"0.2rem 0.55rem"}, onClick:()=>{if(isMobile){setMTab("history")}else{setShowInj(v=>!v)}}, title:"Click to view MLB injury history & games missed", children:[
+              risk?.level==="High"||risk?.level==="Moderate"?s.jsx(Rv, {size:12}):null, histBusy?"Injury Risk…":risk?`Injury Risk: ${risk.level} (${risk.ilCount} IL) ${!isMobile?(showInj?"▴":"▾"):"→"}`:"Injury Risk ▾"]
             })]
           })]
         }),
@@ -987,9 +1105,19 @@ function Xv() {
           type:"button", className:"btn btn-ghost btn-sm", onClick:()=>d.current?.close(), "aria-label":"Close player details", children:s.jsx(Dn, {size:18})
         })]
       }),
+      isMobile&&s.jsx("div", {
+        className:"m-dialog-tabs", role:"tablist", children:[
+          {id:"overview",l:"Overview"},
+          {id:"statcast",l:"Statcast"},
+          {id:"history",l:"History"},
+          {id:"news",l:"News & Notes"}
+        ].map(t=>s.jsx("button", {
+          type:"button", role:"tab", "aria-selected":mTab===t.id, className:`m-dialog-tab ${mTab===t.id?"active":""}`, onClick:()=>setMTab(t.id), children:t.l
+        }, t.id))
+      }),
       s.jsxs("div", {
         className:"dialog-body", children:[
-        showInj&&s.jsxs("section", {
+        (showInj||(isMobile&&showHi))&&s.jsxs("section", {
           style: {
             background:"var(--surface-elev)", border:"1px solid var(--border)", borderRadius:"var(--radius-md)", padding:"0.75rem", display:"flex", flexDirection:"column", gap:"0.5rem"
           }, children:[
@@ -1043,7 +1171,7 @@ function Xv() {
             })
           })]
         }),
-        s.jsxs("label", {
+        showOv&&s.jsxs("label", {
           style:{display:"flex",flexDirection:"column",gap:"0.25rem",fontSize:"0.82rem"}, children:[
           s.jsx("span", {className:"muted",children:"Assigned Fantasy Team (shift anytime)"}),
           s.jsxs("select", {
@@ -1051,7 +1179,7 @@ function Xv() {
             s.jsx("option", {value:"",children:"Free Agent (Unrostered)"}), o.teams.map(G=>s.jsx("option", {value:G.id,children:G.isUser?`★ ${G.name} (My Team)`:G.name}, G.id))]
           })]
         }),
-        s.jsxs("div", {
+        showOv&&s.jsxs("div", {
           style:{display:"flex",flexDirection:"column",gap:"0.3rem"}, children:[
           s.jsxs("div", {
             style:{display:"flex",alignItems:"center",justifyContent:"space-between",gap:"0.5rem"}, children:[
@@ -1073,7 +1201,7 @@ function Xv() {
             })
           })]
         }),
-        s.jsxs("div", {
+        showOv&&s.jsxs("div", {
           className:"kpi-grid", style:{gridTemplateColumns:"repeat(3, minmax(0, 1fr))"}, children:[
           s.jsxs("div", {
             className:"kpi-tile", children:[s.jsx("span", {className:"kpi-label",children:"Games"}),
@@ -1088,13 +1216,13 @@ function Xv() {
             })]
           }),
           s.jsxs("div", {
-            className:"kpi-tile", children:[s.jsx("span", {className:"kpi-label",children:"Tier"}),
+            className:"kpi-tile", children:[s.jsx("span", {className:"kpi-label",children:isMobile?"ECR / Dyn":"Tier"}),
             s.jsx("span", {
-              className:"kpi-value", style:{fontSize:"1.1rem"}, children:O?.tier??"—"
+              className:"kpi-value tabular", style:{fontSize:isMobile?"0.94rem":"1.1rem"}, children:isMobile?`#${f.ecrRank||"—"} • ${f.dynastyScore||"—"}`:(O?.tier??"—")
             })]
           })]
         }),
-        grades&&s.jsxs("section", {
+        showOv&&grades&&s.jsxs("section", {
           style: {
             background:"var(--surface-elev)", border:"1px solid var(--border)", borderRadius:"var(--radius-md)", padding:"0.8rem", display:"flex", flexDirection:"column", gap:"0.6rem"
           }, children:[
@@ -1152,7 +1280,7 @@ function Xv() {
           }),
           s.jsx("p", {className:"card-subtitle",style:{color:"var(--text)",fontSize:"0.82rem"},children:grades.signalReason})]
         }),
-        s.jsxs("div", {
+        showOv&&s.jsxs("div", {
           children:[
           f.proj2027&&s.jsxs("div", {
             style: {
@@ -1206,7 +1334,7 @@ function Xv() {
             })
           })]
         }),
-        grades&&s.jsxs("div", {
+        showSc&&grades&&s.jsxs("div", {
           style:{display:"flex",flexDirection:"column",gap:"0.45rem"}, children:[
           s.jsxs("div", {
             style:{display:"flex",alignItems:"center",justifyContent:"space-between",gap:"0.5rem",flexWrap:"wrap"}, children:[
@@ -1233,7 +1361,7 @@ function Xv() {
             })
           })]
         }),
-        f.isPitcher&&deepIntel?.arsenal?.pitches?.length>0&&s.jsxs("div", {
+        showSc&&f.isPitcher&&deepIntel?.arsenal?.pitches?.length>0&&s.jsxs("div", {
           style:{display:"flex",flexDirection:"column",gap:"0.45rem"}, children:[
           s.jsxs("div", {
             style:{display:"flex",alignItems:"center",justifyContent:"space-between",gap:"0.5rem",flexWrap:"wrap"}, children:[
@@ -1281,7 +1409,7 @@ function Xv() {
             })
           })]
         }),
-        scout&&s.jsxs("section", {
+        showSc&&scout&&s.jsxs("section", {
           style: {
             background:"var(--surface-elev)", border:"1px solid var(--border)", borderRadius:"var(--radius-md)", padding:"0.8rem", display:"flex", flexDirection:"column", gap:"0.55rem"
           }, children:[
@@ -1316,7 +1444,7 @@ function Xv() {
           }),
           s.jsx("p", {className:"card-subtitle",style:{color:"var(--text)",fontSize:"0.82rem"},children:scout.summary})]
         }),
-        s.jsxs("div", {
+        showNw&&s.jsxs("div", {
           style:{display:"flex",flexDirection:"column",gap:"0.5rem"}, children:[
           s.jsxs("div", {
             style:{display:"flex",alignItems:"center",justifyContent:"space-between",gap:"0.5rem",flexWrap:"wrap"}, children:[
@@ -1342,7 +1470,7 @@ function Xv() {
             }, `${item.url}-${idx}`))
           })]
         }),
-        s.jsxs("div", {
+        showHi&&s.jsxs("div", {
           style:{display:"flex",flexDirection:"column",gap:"0.45rem"}, children:[
           s.jsxs("div", {
             style:{display:"flex",alignItems:"center",justifyContent:"space-between",gap:"0.5rem"}, children:[
@@ -1437,7 +1565,7 @@ function Xv() {
             })
           })]
         }),
-        s.jsxs("form", {
+        showNw&&s.jsxs("form", {
           onSubmit:ue, style:{display:"flex",flexDirection:"column",gap:"0.6rem"}, children:[
           s.jsxs("div", {
             style:{display:"flex",alignItems:"center",justifyContent:"space-between"}, children:[
@@ -1677,32 +1805,13 @@ function Jv() {
   const {
     mlbPlayers:o, league:y, userTeam:f, enabledCategories:r, playerEvals:S, teamProfiles:T, liveMatchup:B, isLoadingMatchupRange:A, refreshMatchupRangeStats:_, updateLeagueMeta:g, updateActiveMatchup:d, updateTeamRecord:h, setActiveTab:p, setInspectedPlayer:w
   }
-  =zl(), [H, U]=L.useState(!1), j=y.teams.filter(z=>z.id!==f.id), O=j.find(z=>z.id===y.activeMatchup.opponentTeamId)??j[0]??null, J=B?B.swingCategories.filter(z=>z.winner!=="user").map(z=>z.category.key):[], $=Wh(o, y.teams, f, r, S, T, J, {limit:3}), k=y.teams.reduce((z, X)=>z+X.roster.length, 0), ue=T.get(f.id), G=z=> {
+  =zl(), isMobile=useIsMobile(), [H, U]=L.useState(!1), [mDatesOpen, setMDatesOpen]=L.useState(!1), j=y.teams.filter(z=>z.id!==f.id), O=j.find(z=>z.id===y.activeMatchup.opponentTeamId)??j[0]??null, J=B?B.swingCategories.filter(z=>z.winner!=="user").map(z=>z.category.key):[], $=Wh(o, y.teams, f, r, S, T, J, {limit:3}), k=y.teams.reduce((z, X)=>z+X.roster.length, 0), ue=T.get(f.id), G=z=> {
     const X=y.enabledCategoryKeys.includes(z);
     if(X&&y.enabledCategoryKeys.length<=2)return;
     const ee=X?y.enabledCategoryKeys.filter(he=>he!==z):[...y.enabledCategoryKeys, z];
     g({enabledCategoryKeys:ee})
   };
-  return s.jsxs("div", {
-    style:{display:"flex",flexDirection:"column",gap:"1.1rem"}, children:[k===0&&s.jsx("section", {
-      className:"card", style:{borderColor:"color-mix(in srgb, var(--accent) 45%, transparent)"}, children:s.jsxs("div", {
-        className:"card-header", children:[s.jsxs("div", {
-          children:[s.jsxs("h1", {
-            className:"card-title", children:[s.jsx(hy, {size:18,className:"text-green"}), "Ready for Your MLB League (", o.length.toLocaleString(), " Live MLB Players Loaded)"]
-          }),
-          s.jsxs("p", {
-            className:"card-subtitle", children:["No fake demo rosters — import your real league via ",
-            s.jsx("strong", {children:"CSV"}), ", scan a", " ",
-            s.jsx("strong", {children:"roster screenshot"}), ", or search & add MLB players manually. Every unrostered MLB player automatically becomes your live Free Agent pool!"]
-          })]
-        }),
-        s.jsxs("button", {
-          type:"button", className:"btn btn-primary btn-sm", onClick:()=>p("roster"), children:["Import or Build Rosters ",
-          s.jsx(du, {size:14})]
-        })]
-      })
-    }),
-    s.jsxs("section", {
+  const kpiSection=s.jsxs("section", {
       className:"kpi-grid", "aria-label":"League summary", children:[s.jsxs("div", {
         className:"kpi-tile", children:[s.jsx("span", {className:"kpi-label",children:"My Roster"}),
         s.jsx("span", {className:"kpi-value tabular",children:f.roster.length}),
@@ -1731,19 +1840,46 @@ function Jv() {
         }),
         s.jsx("span", {className:"kpi-sub",children:"Available MLB Free Agents"})]
       })]
+    });
+  return s.jsxs("div", {
+    style:{display:"flex",flexDirection:"column",gap:"1.1rem"}, children:[k===0&&s.jsx("section", {
+      className:"card", style:{borderColor:"color-mix(in srgb, var(--accent) 45%, transparent)"}, children:s.jsxs("div", {
+        className:"card-header", children:[s.jsxs("div", {
+          children:[s.jsxs("h1", {
+            className:"card-title", children:[s.jsx(hy, {size:18,className:"text-green"}), "Ready for Your MLB League (", o.length.toLocaleString(), " Live MLB Players Loaded)"]
+          }),
+          s.jsxs("p", {
+            className:"card-subtitle", children:["No fake demo rosters — import your real league via ",
+            s.jsx("strong", {children:"CSV"}), ", scan a", " ",
+            s.jsx("strong", {children:"roster screenshot"}), ", or search & add MLB players manually. Every unrostered MLB player automatically becomes your live Free Agent pool!"]
+          })]
+        }),
+        s.jsxs("button", {
+          type:"button", className:"btn btn-primary btn-sm", onClick:()=>p("roster"), children:["Import or Build Rosters ",
+          s.jsx(du, {size:14})]
+        })]
+      })
     }),
+    !isMobile&&kpiSection,
     s.jsxs("section", {
       className:"card", children:[s.jsxs("div", {
         className:"card-header", children:[s.jsxs("div", {
           children:[s.jsxs("h2", {
-            className:"card-title", children:[s.jsx(Vv, {size:18,className:"text-green"}), "H2H Categories Matchup Tracker"]
+            className:"card-title", children:[s.jsx(Vv, {size:18,className:"text-green"}), isMobile?"Weekly Matchup":"H2H Categories Matchup Tracker"]
           }),
-          s.jsx("p", {
+          !isMobile&&s.jsx("p", {
             className:"card-subtitle", children:B?.usingRangeStats?`Live MLB box-score stats for ${y.activeMatchup.startDate} to ${y.activeMatchup.endDate}.`:"Select your weekly opponent and date range to pull live official MLB box scores — or compare full-season roster strength."
           })]
         }),
-        s.jsxs("button", {
-          type:"button", className:"btn btn-secondary btn-sm", onClick:()=>U(z=>!z), children:[s.jsx(Tv, {size:15}), " League & Categories"]
+        s.jsxs("div", {
+          className:"filter-row", children:[
+            isMobile&&j.length>0&&s.jsxs("button", {
+              type:"button", className:"btn btn-primary btn-sm", disabled:A, onClick:()=>void _(), children:[s.jsx(ev, {size:13}), A?"Pulling…":"Live Week"]
+            }),
+            s.jsxs("button", {
+              type:"button", className:"btn btn-secondary btn-sm", onClick:()=>U(z=>!z), children:[s.jsx(Tv, {size:15}), isMobile?"Cats":" League & Categories"]
+            })
+          ]
         })]
       }), H&&s.jsxs("div", {
         style: {
@@ -1772,7 +1908,15 @@ function Jv() {
           })]
         })]
       }), j.length>0?s.jsxs(s.Fragment, {
-        children:[s.jsxs("div", {
+        children:[
+        isMobile&&B&&s.jsxs("div", {
+          style:{display:"flex",alignItems:"center",justifyContent:"space-between",gap:"0.5rem",background:"var(--surface-elev)",border:"1px solid var(--border)",borderRadius:"var(--radius-md)",padding:"0.65rem 0.8rem"}, children:[
+            s.jsxs("div", {style:{minInlineSize:0},children:[s.jsx("div", {style:{fontWeight:800,fontSize:"0.84rem"},children:f.name}), s.jsxs("div", {className:"kpi-sub tabular",children:[f.wins,"-",f.losses]})]}),
+            s.jsx("div", {className:`tabular ${B.userWins>B.oppWins?"text-green":B.userWins<B.oppWins?"text-rose":""}`,style:{fontSize:"1.45rem",fontWeight:900},children:`${B.userWins}-${B.oppWins}${B.ties?`-${B.ties}`:""}`}),
+            s.jsxs("div", {style:{textAlign:"right",minInlineSize:0},children:[s.jsx("div", {style:{fontWeight:700,fontSize:"0.8rem"},children:O?.name||"Opp"}), s.jsx("button", {type:"button",className:"btn btn-ghost btn-sm",style:{padding:"0.1rem 0.25rem",minBlockSize:"auto",fontSize:"0.72rem",color:"var(--sky)"},onClick:()=>setMDatesOpen(v=>!v),children:mDatesOpen?"Hide ▴":"Opp / Dates ▾"})]})
+          ]
+        }),
+        (!isMobile||mDatesOpen)&&s.jsxs("div", {
           style: {
             display:"grid", gridTemplateColumns:"repeat(auto-fit, minmax(155px, 1fr))", gap:"0.6rem", alignItems:"end"
           }, children:[s.jsxs("label", {
@@ -1793,15 +1937,15 @@ function Jv() {
               type:"date", className:"input", value:y.activeMatchup.endDate, onChange:z=>d({endDate:z.target.value})
             })]
           }),
-          s.jsxs("button", {
+          !isMobile&&s.jsxs("button", {
             type:"button", className:"btn btn-primary btn-sm", disabled:A, onClick:()=>void _(), children:[s.jsx(ev, {size:14}), A?"Pulling Box Scores…":"Pull Live Week Stats"]
           })]
         }), B&&s.jsxs(s.Fragment, {
           children:[s.jsx("div", {
-            className:"category-board", children:B.rows.map(z=>s.jsxs("div", {
+            className:`category-board ${isMobile?"m-cat-3":""}`, children:B.rows.map(z=>s.jsxs("div", {
               className:`cat-tile ${z.winner==="user"?"win":z.winner==="opp"?"loss":""} ${z.isClose?"swing":""}`, children:[s.jsxs("div", {
-                className:"cat-tile-top", children:[s.jsx("span", {children:z.category.key}), z.isClose?s.jsx("span", {className:"text-amber",children:"SWING"}):s.jsx("span", {
-                  className:z.winner==="user"?"text-green":z.winner==="opp"?"text-rose":"muted", children:z.winner==="user"?"WIN":z.winner==="opp"?"LOSS":"TIE"
+                className:"cat-tile-top", children:[s.jsx("span", {children:z.category.key}), z.isClose?s.jsx("span", {className:"text-amber",children:isMobile?"SWG":"SWING"}):s.jsx("span", {
+                  className:z.winner==="user"?"text-green":z.winner==="opp"?"text-rose":"muted", children:isMobile?(z.winner==="user"?"W":z.winner==="opp"?"L":"T"):(z.winner==="user"?"WIN":z.winner==="opp"?"LOSS":"TIE")
                 })]
               }),
               s.jsxs("div", {
@@ -1810,7 +1954,7 @@ function Jv() {
                 }),
                 s.jsx("span", {className:"cat-opp-val",children:ya(z.oppVal,z.category)})]
               }),
-              s.jsxs("div", {className:"kpi-sub tabular",children:["Margin: ",z.marginText]})]
+              !isMobile&&s.jsxs("div", {className:"kpi-sub tabular",children:["Margin: ",z.marginText]})]
             }, z.category.key))
           }), J.length>0&&s.jsxs("div", {
             className:"banner banner-warn", children:[s.jsxs("span", {
@@ -1827,6 +1971,7 @@ function Jv() {
         s.jsx("strong", {children:"Rosters & Import"}), " to compare head-to-head matchups and league category ranks."]
       })]
     }),
+    isMobile&&kpiSection,
     s.jsxs("div", {
       className:"split-grid", children:[s.jsxs("section", {
         className:"card", children:[s.jsxs("div", {
@@ -2009,7 +2154,7 @@ function Pv() {
   const {
     mlbPlayers:o, playersById:y, league:f, userTeam:r, enabledCategories:S, playerEvals:T, teamProfiles:B, addTeam:A, renameTeam:_, setUserTeamId:g, deleteTeam:d, assignPlayerToTeam:h, bulkImportPlayers:p, getPlayerNote:w, setInspectedPlayer:H
   }
-  =zl(), [U, j]=L.useState("manage"), [O, J]=L.useState(r.id), [$, k]=L.useState("all"), [rosterCopied, setRosterCopied]=L.useState(!1), [rosterSort, toggleRosterSort]=useTableSort("val", "desc"), [ue, G]=L.useState(""), [z, X]=L.useState(""), [ee, he]=L.useState(""), [be, xe]=L.useState(""), [Be, oe]=L.useState(r.id), [ge, V]=L.useState(!1), [te, ie]=L.useState([]), [ye, Se]=L.useState(r.id), [tt, Q]=L.useState(!1), [re, v]=L.useState(null), [Z, ce]=L.useState(null), [ae, Ee]=L.useState([]), [P, je]=L.useState(""), I=L.useMemo(()=>f.teams.find(R=>R.id===O)??r, [f.teams, O, r]);
+  =zl(), isMobile=useIsMobile(), [mView, setMView]=L.useState("cards"), [mTeamEdit, setMTeamEdit]=L.useState(!1), [U, j]=L.useState("manage"), [O, J]=L.useState(r.id), [$, k]=L.useState("all"), [rosterCopied, setRosterCopied]=L.useState(!1), [rosterSort, toggleRosterSort]=useTableSort("val", "desc"), [ue, G]=L.useState(""), [z, X]=L.useState(""), [ee, he]=L.useState(""), [be, xe]=L.useState(""), [Be, oe]=L.useState(r.id), [ge, V]=L.useState(!1), [te, ie]=L.useState([]), [ye, Se]=L.useState(r.id), [tt, Q]=L.useState(!1), [re, v]=L.useState(null), [Z, ce]=L.useState(null), [ae, Ee]=L.useState([]), [P, je]=L.useState(""), I=L.useMemo(()=>f.teams.find(R=>R.id===O)??r, [f.teams, O, r]);
   L.useEffect(()=>{X(I.name)}, [I.id, I.name]), L.useEffect(()=> {
     if(U!=="screenshot")return;
     const R=pe=> {
@@ -2115,11 +2260,17 @@ function Pv() {
           })]
         }),
         s.jsx("div", {
-          className:"filter-row", role:"tablist", "aria-label":"Select fantasy team", children:f.teams.map(R=>s.jsxs("button", {
+          className:isMobile?"mobile-chip-strip":"filter-row", role:"tablist", "aria-label":"Select fantasy team", children:f.teams.map(R=>s.jsxs("button", {
             type:"button", role:"tab", "aria-selected":I.id===R.id, className:`pill-btn ${I.id===R.id?"active":""}`, onClick:()=>J(R.id), children:[R.isUser?`★ ${R.name}`:R.name, " (", R.roster.length, ")"]
           }, R.id))
         }),
-        s.jsxs("div", {
+        isMobile&&s.jsxs("button", {
+          type:"button", className:"m-accordion-btn", onClick:()=>setMTeamEdit(v=>!v), children:[
+            s.jsxs("span", {children:["Team Settings & Category Profile (", I.name, ")"]}),
+            s.jsx("span", {className:"text-sky",children:mTeamEdit?"Hide ▴":"Show ▾"})
+          ]
+        }),
+        (!isMobile||mTeamEdit)&&s.jsxs("div", {
           className:"filter-row", style:{alignItems:"center"}, children:[s.jsx("input", {
             type:"text", className:"input", style:{maxInlineSize:220}, "aria-label":"Selected team name", value:z, onChange:R=>X(R.target.value), onBlur:()=>_(I.id, z)
           }), !I.isUser&&s.jsx("button", {
@@ -2155,7 +2306,7 @@ function Pv() {
               }, R.id)
             })
           })]
-        }), ft&&I.roster.length>0&&s.jsxs("div", {
+        }), (!isMobile||mTeamEdit)&&ft&&I.roster.length>0&&s.jsxs("div", {
           children:[s.jsxs("div", {
             style: {
               display:"flex", justifyContent:"space-between", alignItems:"center", marginBottom:"0.45rem", flexWrap:"wrap", gap:"0.4rem"
@@ -2197,6 +2348,12 @@ function Pv() {
               Yt.length>0&&s.jsxs("button", {
                 type:"button", className:"btn btn-secondary btn-sm", onClick:()=>void copyRosterText(), children:[rosterCopied?s.jsx(cy, {size:14}):s.jsx(ry, {size:14}), rosterCopied?"Copied!":"Copy Roster"]
               }),
+              isMobile&&Yt.length>0&&s.jsxs("div", {
+                className:"m-seg-2", style:{padding:"0.18rem"}, children:[
+                  s.jsx("button", {type:"button",className:`subtab ${mView==="cards"?"active":""}`,style:{minBlockSize:34,padding:"0.2rem 0.6rem"},onClick:()=>setMView("cards"),children:"Cards"}),
+                  s.jsx("button", {type:"button",className:`subtab ${mView==="table"?"active":""}`,style:{minBlockSize:34,padding:"0.2rem 0.6rem"},onClick:()=>setMView("table"),children:"Table"})
+                ]
+              }),
               s.jsx("div", {
                 className:"subtabs", children:["all", "hitters", "pitchers"].map(R=>s.jsx("button", {
                   type:"button", className:`subtab ${$===R?"active":""}`, onClick:()=>k(R), children:R==="all"?"All":R==="hitters"?"Hitters":"Pitchers"
@@ -2208,6 +2365,51 @@ function Pv() {
           className:"card-subtitle", children:["No players on ", I.name, " yet. Search above to add MLB players manually, or switch to", " ",
           s.jsx("strong", {children:"CSV / Paste Import"}), " or ",
           s.jsx("strong", {children:"Screenshot OCR"}), "!"]
+        }):(isMobile&&mView==="cards")?s.jsx("div", {
+          className:"m-card-list", children:Yt.map(({player:R})=> {
+            const pe=T.get(R.id), qe=w(R.id);
+            const pCats=S.filter(c=>c.group===(R.isPitcher&&!R.isHitter?"pitching":"batting"));
+            return s.jsxs("article", {
+              className:"m-player-card", children:[
+                s.jsxs("div", {
+                  className:"m-player-card-top", children:[
+                    s.jsxs("div", {
+                      style:{minInlineSize:0,flex:1}, children:[
+                        s.jsx("button", {type:"button",className:"player-btn",style:{fontSize:"0.96rem"},onClick:()=>H(R),children:R.name}),
+                        s.jsxs("div", {
+                          className:"filter-row", style:{marginTop:"0.2rem",gap:"0.3rem"}, children:[
+                            s.jsx("span", {className:"badge badge-sky",children:R.positions.join("/")}),
+                            s.jsx("span", {className:"badge badge-neutral",children:R.proTeam}),
+                            R.grades&&R.grades.signal!=="Earned"&&s.jsx("span", {className:`badge ${signalBadgeClass(R.grades.signal)}`,children:R.grades.signal}),
+                            qe&&s.jsxs("span", {className:"badge badge-purple",children:[s.jsx(pu, {size:11}), " ", qe.tags[0]||"Note"]})
+                          ]
+                        })
+                      ]
+                    }),
+                    s.jsxs("div", {
+                      style:{textAlign:"right",flexShrink:0}, children:[
+                        s.jsx("span", {className:`badge ${(pe?.compositeScore??50)>=82?"badge-green":(pe?.compositeScore??50)>=65?"badge-sky":"badge-neutral"} tabular`,children:`Val ${pe?.compositeScore??"—"}`}),
+                        R.grades&&s.jsxs("div", {className:"kpi-sub tabular",style:{marginTop:"0.2rem"},children:[R.grades.currentGrade,"→",R.grades.expectedGrade]})
+                      ]
+                    })
+                  ]
+                }),
+                s.jsx("div", {
+                  className:"m-stat-strip", children:pCats.map(He=> {
+                    const val=R.stats[He.key];
+                    if(val===void 0)return null;
+                    const gm=gradeMetric(He.key, val);
+                    return s.jsxs("span", {
+                      className:"m-stat-chip tabular", style:{borderColor:`color-mix(in srgb, ${gm.barColor} 45%, var(--border))`}, children:[s.jsxs("span", {className:"muted",children:[He.key," "]}), s.jsx("strong", {className:gm.colorClass,children:ya(val, He)})]
+                    }, He.key);
+                  })
+                }),
+                s.jsxs("select", {
+                  className:"select", style:{padding:"0.35rem 0.6rem",fontSize:"16px"}, "aria-label":`Shift ${R.name}`, value:I.id, onChange:He=>h(R.id, He.target.value||null), children:[s.jsx("option", {value:"",children:"↳ Drop to Free Agents"}), f.teams.map(He=>s.jsx("option", {value:He.id,children:He.id===I.id?`On ${He.name} (Move / Drop…)`:`→ Move to ${He.name}`}, He.id))]
+                })
+              ]
+            }, R.id);
+          })
         }):s.jsx("div", {
           className:"table-wrapper", tabIndex:0, role:"region", "aria-label":`${I.name} roster`, children:s.jsxs("table", {
             className:"data-table", children:[s.jsx("thead", {
@@ -2461,7 +2663,7 @@ function t1() {
   const {
     mlbPlayers:o, league:y, userTeam:f, enabledCategories:r, playerEvals:S, teamProfiles:T, liveMatchup:B, swapWaiverPlayer:A, isWatchlisted:_, toggleWatchlist:g, getPlayerNote:d, setInspectedPlayer:h
   }
-  =zl(), [p, w]=L.useState("ALL"), [H, U]=L.useState(!1), [prOnly, setPrOnly]=L.useState(!1), [j, O]=L.useState(""), [sortBy, setSortBy]=L.useState("fit"), [statKey, setStatKey]=L.useState(""), [statOp, setStatOp]=L.useState(">="), [statVal, setStatVal]=L.useState(""), J=L.useMemo(()=>B?B.swingCategories.filter(k=>k.winner!=="user").map(k=>k.category.key):[], [B]), $=L.useMemo(()=> {
+  =zl(), isMobile=useIsMobile(), [mFiltersOpen, setMFiltersOpen]=L.useState(!1), [mExpId, setMExpId]=L.useState(null), [p, w]=L.useState("ALL"), [H, U]=L.useState(!1), [prOnly, setPrOnly]=L.useState(!1), [j, O]=L.useState(""), [sortBy, setSortBy]=L.useState("fit"), [statKey, setStatKey]=L.useState(""), [statOp, setStatOp]=L.useState(">="), [statVal, setStatVal]=L.useState(""), J=L.useMemo(()=>B?B.swingCategories.filter(k=>k.winner!=="user").map(k=>k.category.key):[], [B]), $=L.useMemo(()=> {
     const inlineStat=parseInlineStatQuery(j);
     const textSearch=inlineStat?"":j;
     const raw=Wh(o, y.teams, f, r, S, T, J, {
@@ -2516,23 +2718,25 @@ function t1() {
               }
             }),
             s.jsx("input", {
-              type:"search", className:"input", style:{paddingLeft:"2.2rem"}, placeholder:"Search name, team, pos, or stat (e.g. HR>=20, SB>=15, ERA<=3.5)…", value:j, onChange:k=>O(k.target.value)
+              type:"search", className:"input", style:{paddingLeft:"2.2rem"}, placeholder:isMobile?"Search FAs or HR>=20…":"Search name, team, pos, or stat (e.g. HR>=20, SB>=15, ERA<=3.5)…", value:j, onChange:k=>O(k.target.value)
             })]
           }),
-            s.jsxs("select", {
-              className:"league-select", style:{width:"auto"}, "aria-label":"Sort free agents", value:sortBy, onChange:k=>setSortBy(k.target.value), children:[
-                s.jsx("option", {value:"fit",children:"Sort: Fit for My Team"}),
-                s.jsx("option", {value:"expected",children:"Sort: Expected Grade (xStats)"}),
-                s.jsx("option", {value:"buylow",children:"Sort: Top Buy-Low Targets"}),
-                s.jsx("option", {value:"ceiling",children:"Sort: Highest Ceiling"}),
-                s.jsx("option", {value:"ecr",children:"Sort: 2027 ECR"}),
-                s.jsx("option", {value:"dynasty",children:"Sort: Dynasty Value"}),
-                s.jsx("option", {value:"val",children:"Sort: Overall Value"}),
-                r.map(cat=>s.jsxs("option", {value:`stat:${cat.key}`,children:["Stat Leader: ",cat.key]}, cat.key))
-              ]
-            })
+          isMobile?s.jsxs("button", {
+            type:"button", className:"btn btn-primary btn-sm", onClick:()=>setMFiltersOpen(!0), children:[s.jsx(Tv, {size:14}), "Filters", (statKey&&statVal!=="")||H||prOnly||sortBy!=="fit"?" •":""]
+          }):s.jsxs("select", {
+            className:"league-select", style:{width:"auto"}, "aria-label":"Sort free agents", value:sortBy, onChange:k=>setSortBy(k.target.value), children:[
+              s.jsx("option", {value:"fit",children:"Sort: Fit for My Team"}),
+              s.jsx("option", {value:"expected",children:"Sort: Expected Grade (xStats)"}),
+              s.jsx("option", {value:"buylow",children:"Sort: Top Buy-Low Targets"}),
+              s.jsx("option", {value:"ceiling",children:"Sort: Highest Ceiling"}),
+              s.jsx("option", {value:"ecr",children:"Sort: 2027 ECR"}),
+              s.jsx("option", {value:"dynasty",children:"Sort: Dynasty Value"}),
+              s.jsx("option", {value:"val",children:"Sort: Overall Value"}),
+              r.map(cat=>s.jsxs("option", {value:`stat:${cat.key}`,children:["Stat Leader: ",cat.key]}, cat.key))
+            ]
+          })
         ]}),
-        s.jsxs("div", {
+        !isMobile&&s.jsxs("div", {
           className:"filter-row", children:[
             s.jsx("span", {className:"muted",style:{fontSize:"0.8rem",fontWeight:600},children:"Stat Filter:"}),
             s.jsxs("select", {
@@ -2565,17 +2769,74 @@ function t1() {
           ]
         }),
         s.jsxs("div", {
-          className:"filter-row", children:[e1.map(k=>s.jsx("button", {
+          className:isMobile?"mobile-chip-strip":"filter-row", children:[e1.map(k=>s.jsx("button", {
             type:"button", className:`pill-btn ${p===k?"active":""}`, onClick:()=>w(k), children:k
           }, k)),
-          s.jsxs("button", {
+          !isMobile&&s.jsxs("button", {
             type:"button", className:`pill-btn ${H?"active":""}`, onClick:()=>U(k=>!k), children:[s.jsx(yu, {size:13}), " Watchlist Only"]
           }),
-          s.jsxs("button", {
+          !isMobile&&s.jsxs("button", {
             type:"button", className:`pill-btn ${prOnly?"active":""}`, onClick:()=>setPrOnly(k=>!k), children:[s.jsx(wv, {size:13}), " Prospects Only"]
           })]
         })]
       })]
+    }),
+    isMobile&&s.jsx(MobileSheet, {
+      open:mFiltersOpen,
+      onClose:()=>setMFiltersOpen(!1),
+      title:"Free Agent Sort & Filters",
+      children:s.jsxs(s.Fragment, {
+        children:[
+          s.jsxs("label", {
+            style:{display:"flex",flexDirection:"column",gap:"0.25rem",fontSize:"0.82rem"}, children:[
+              s.jsx("span", {className:"muted",children:"Sort Free Agents By"}),
+              s.jsxs("select", {
+                className:"select", value:sortBy, onChange:k=>setSortBy(k.target.value), children:[
+                  s.jsx("option", {value:"fit",children:"Fit for My Team"}),
+                  s.jsx("option", {value:"expected",children:"Expected Grade (xStats)"}),
+                  s.jsx("option", {value:"buylow",children:"Top Buy-Low Targets"}),
+                  s.jsx("option", {value:"ceiling",children:"Highest Ceiling"}),
+                  s.jsx("option", {value:"ecr",children:"2027 ECR"}),
+                  s.jsx("option", {value:"dynasty",children:"Dynasty Value"}),
+                  s.jsx("option", {value:"val",children:"Overall Value"}),
+                  r.map(cat=>s.jsxs("option", {value:`stat:${cat.key}`,children:["Stat Leader: ",cat.key]}, cat.key))
+                ]
+              })
+            ]
+          }),
+          s.jsxs("div", {
+            style:{display:"flex",flexDirection:"column",gap:"0.35rem"}, children:[
+              s.jsx("span", {className:"muted",style:{fontSize:"0.82rem"},children:"Stat Threshold"}),
+              s.jsxs("div", {
+                style:{display:"grid",gridTemplateColumns:"1fr auto 95px",gap:"0.4rem"}, children:[
+                  s.jsxs("select", {
+                    className:"select", value:statKey, onChange:k=>{const v=k.target.value;setStatKey(v);const cat=eo.find(c=>c.key===v);if(cat)setStatOp(cat.higherIsBetter?">=":"<=");}, children:[
+                      s.jsx("option", {value:"",children:"Any Stat"}),
+                      r.map(cat=>s.jsx("option", {value:cat.key,children:`${cat.key} (${cat.label})`}, cat.key))
+                    ]
+                  }),
+                  s.jsxs("select", {
+                    className:"select", value:statOp, onChange:k=>setStatOp(k.target.value), children:[s.jsx("option", {value:">=",children:"≥"}), s.jsx("option", {value:"<=",children:"≤"})]
+                  }),
+                  s.jsx("input", {type:"number",step:"any",className:"input tabular",placeholder:"Val",value:statVal,onChange:k=>setStatVal(k.target.value)})
+                ]
+              })
+            ]
+          }),
+          s.jsxs("div", {
+            className:"filter-row", children:[
+              s.jsxs("button", {type:"button",className:`pill-btn ${H?"active":""}`,onClick:()=>U(k=>!k),children:[s.jsx(yu, {size:13}), " Watchlist Only"]}),
+              s.jsxs("button", {type:"button",className:`pill-btn ${prOnly?"active":""}`,onClick:()=>setPrOnly(k=>!k),children:[s.jsx(wv, {size:13}), " Prospects Only"]})
+            ]
+          }),
+          s.jsxs("div", {
+            style:{display:"grid",gridTemplateColumns:"1fr 1fr",gap:"0.5rem",marginTop:"0.25rem"}, children:[
+              s.jsx("button", {type:"button",className:"btn btn-secondary",onClick:()=>{setSortBy("fit");setStatKey("");setStatVal("");U(!1);setPrOnly(!1);},children:"Reset"}),
+              s.jsx("button", {type:"button",className:"btn btn-primary",onClick:()=>setMFiltersOpen(!1),children:"Apply"})
+            ]
+          })
+        ]
+      })
     }),
     s.jsxs("div", {
       className:"two-col-grid", children:[$.map(k=> {
@@ -2612,13 +2873,13 @@ function t1() {
             })]
           }),
           s.jsxs("div", {
-            style:{display:"flex",gap:"0.45rem",flexWrap:"wrap"}, children:[z.map(X=> {
+            className:isMobile?"m-stat-strip":void 0, style:isMobile?void 0:{display:"flex",gap:"0.45rem",flexWrap:"wrap"}, children:[z.map(X=> {
               const ee=k.player.stats[X.key];
               if(ee===void 0)return null;
               const he=k.swingHits.includes(X.key);
               const gm=gradeMetric(X.key, ee);
               return s.jsxs("div", {
-                style: {
+                className:isMobile?"m-stat-chip":void 0, style: {
                   background:"var(--surface-elev)", border:he?"1px solid var(--amber)":`1px solid color-mix(in srgb, ${gm.barColor} 45%, var(--border))`, borderRadius:8, padding:"0.25rem 0.5rem", fontSize:"0.78rem"
                 }, children:[s.jsxs("span", {className:"muted",children:[X.key," "]}),
                 s.jsx("strong", {className:`tabular ${gm.colorClass}`,children:ya(ee,X)})]
@@ -2627,19 +2888,37 @@ function t1() {
               className:"badge badge-amber", children:[s.jsx(io, {size:12}), " Hot"]
             })]
           }),
-          s.jsx("ul", {
-            style:{margin:0,paddingLeft:"1.1rem",fontSize:"0.84rem",color:"var(--muted)"}, children:k.reasons.slice(0, 3).map((X, ee)=>s.jsx("li", {children:X}, ee))
-          }), k.suggestedDrop&&s.jsxs("div", {
-            style: {
-              background:"var(--surface-elev)", borderRadius:"var(--radius-sm)", padding:"0.5rem 0.7rem", fontSize:"0.82rem", display:"flex", justifyContent:"space-between", alignItems:"center", gap:"0.5rem", flexWrap:"wrap"
-            }, children:[s.jsxs("span", {
-              children:["Drop candidate: ",
-              s.jsx("strong", {children:k.suggestedDrop.player.name}), " (",
-              s.jsxs("span", {
-                className:k.suggestedDrop.netGain>=0?"text-green":"text-rose", children:[k.suggestedDrop.netGain>=0?`+${k.suggestedDrop.netGain}`:k.suggestedDrop.netGain, " val"]
-              }), ")"]
-            }),
-            s.jsx("span", {className:"muted",children:k.claimAdvice})]
+          isMobile?s.jsxs(s.Fragment, {
+            children:[
+              s.jsx("button", {
+                type:"button", className:"btn btn-ghost btn-sm", style:{justifyContent:"flex-start",padding:"0.15rem 0",minBlockSize:"auto",fontSize:"0.78rem",color:"var(--muted)"}, onClick:()=>setMExpId(prev=>prev===k.player.id?null:k.player.id), children:mExpId===k.player.id?"▴ Hide pickup insights":`▾ Why add: ${k.reasons[0]||"Top available"}`
+              }),
+              mExpId===k.player.id&&s.jsxs("div", {
+                style:{display:"flex",flexDirection:"column",gap:"0.35rem"}, children:[
+                  s.jsx("ul", {style:{margin:0,paddingLeft:"1.1rem",fontSize:"0.8rem",color:"var(--muted)"},children:k.reasons.slice(0, 3).map((X, ee)=>s.jsx("li", {children:X}, ee))}),
+                  k.suggestedDrop&&s.jsxs("div", {
+                    style:{background:"var(--surface-elev)",borderRadius:"var(--radius-sm)",padding:"0.45rem 0.65rem",fontSize:"0.78rem"}, children:["Drop: ", s.jsx("strong", {children:k.suggestedDrop.player.name}), " (", s.jsxs("span", {className:k.suggestedDrop.netGain>=0?"text-green":"text-rose",children:[k.suggestedDrop.netGain>=0?`+${k.suggestedDrop.netGain}`:k.suggestedDrop.netGain," val"]}), ")"]
+                  })
+                ]
+              })
+            ]
+          }):s.jsxs(s.Fragment, {
+            children:[
+              s.jsx("ul", {
+                style:{margin:0,paddingLeft:"1.1rem",fontSize:"0.84rem",color:"var(--muted)"}, children:k.reasons.slice(0, 3).map((X, ee)=>s.jsx("li", {children:X}, ee))
+              }), k.suggestedDrop&&s.jsxs("div", {
+                style: {
+                  background:"var(--surface-elev)", borderRadius:"var(--radius-sm)", padding:"0.5rem 0.7rem", fontSize:"0.82rem", display:"flex", justifyContent:"space-between", alignItems:"center", gap:"0.5rem", flexWrap:"wrap"
+                }, children:[s.jsxs("span", {
+                  children:["Drop candidate: ",
+                  s.jsx("strong", {children:k.suggestedDrop.player.name}), " (",
+                  s.jsxs("span", {
+                    className:k.suggestedDrop.netGain>=0?"text-green":"text-rose", children:[k.suggestedDrop.netGain>=0?`+${k.suggestedDrop.netGain}`:k.suggestedDrop.netGain, " val"]
+                  }), ")"]
+                }),
+                s.jsx("span", {className:"muted",children:k.claimAdvice})]
+              })
+            ]
           }),
           s.jsxs("div", {
             className:"filter-row", style:{marginTop:"auto",paddingTop:"0.2rem"}, children:[s.jsxs("button", {
@@ -2667,7 +2946,7 @@ function l1() {
   const {
     league:o, userTeam:y, playersById:f, enabledCategories:ec, playerEvals:r, updateKeeperRules:S, updateRosterEntryMeta:T, applyKeeperSelectionIds:B, setInspectedPlayer:A, setActiveTab:_
   }
-  =zl(), g=o.keeperRules, [kSort, toggleKSort]=useTableSort("surplus", "desc"), d=L.useMemo(()=>to(y, f, g, r, Math.max(10, o.teams.length)), [y, f, g, r, o.teams.length]), sortedEvals=L.useMemo(()=> {
+  =zl(), isMobile=useIsMobile(), [mRulesOpen, setMRulesOpen]=L.useState(!1), [mKView, setMKView]=L.useState("cards"), g=o.keeperRules, [kSort, toggleKSort]=useTableSort("surplus", "desc"), d=L.useMemo(()=>to(y, f, g, r, Math.max(10, o.teams.length)), [y, f, g, r, o.teams.length]), sortedEvals=L.useMemo(()=> {
     const mul=kSort.dir==="asc"?1:-1;
     return[...d.evaluations].sort((a, b)=> {
       if(kSort.key==="name")return a.player.name.localeCompare(b.player.name)*mul;
@@ -2699,7 +2978,13 @@ function l1() {
           type:"button", className:"btn btn-primary btn-sm", disabled:d.evaluations.length===0, onClick:h, children:[s.jsx(Yv, {size:15}), " Auto-Pick Optimal Keepers"]
         })]
       }),
-      s.jsxs("div", {
+      isMobile&&s.jsxs("button", {
+        type:"button", className:"m-accordion-btn", onClick:()=>setMRulesOpen(v=>!v), children:[
+          s.jsxs("span", {children:["Rules: ", g.mode==="round_cost"?"Draft Round":g.mode==="auction_salary"?"Auction $":"Flat Count", " • Max ", g.maxKeepers]}),
+          s.jsx("span", {className:"text-sky",children:mRulesOpen?"Done ▴":"Edit Rules ▾"})
+        ]
+      }),
+      (!isMobile||mRulesOpen)&&s.jsxs("div", {
         style: {
           display:"grid", gridTemplateColumns:"repeat(auto-fit, minmax(150px, 1fr))", gap:"0.65rem"
         }, children:[s.jsxs("label", {
@@ -2815,18 +3100,75 @@ function l1() {
       keeperPlayers:d.selectedKeepers.map(x=>x.player), enabledCats:ec, playerEvals:r, title:`Keeper Core 2027 Projected Stats & Needs (${d.selectedKeepers.length} Selected)`
     }),
     s.jsxs("section", {
-      className:"card", children:[s.jsx("div", {
-        className:"card-header", children:s.jsxs("div", {
+      className:"card", children:[s.jsxs("div", {
+        className:"card-header", children:[s.jsxs("div", {
           children:[s.jsxs("h2", {className:"card-title",children:[y.name," Keeper Board"]}),
           s.jsx("p", {
-            className:"card-subtitle", children:"Edit draft round / salary / years kept inline — click any column header to sort."
+            className:"card-subtitle", children:isMobile?"Toggle keepers and adjust round / years kept with touch steppers.":"Edit draft round / salary / years kept inline — click any column header to sort."
           })]
-        })
+        }), isMobile&&d.evaluations.length>0&&s.jsxs("div", {
+          className:"m-seg-2", style:{padding:"0.18rem"}, children:[
+            s.jsx("button", {type:"button",className:`subtab ${mKView==="cards"?"active":""}`,style:{minBlockSize:34,padding:"0.2rem 0.6rem"},onClick:()=>setMKView("cards"),children:"Cards"}),
+            s.jsx("button", {type:"button",className:`subtab ${mKView==="table"?"active":""}`,style:{minBlockSize:34,padding:"0.2rem 0.6rem"},onClick:()=>setMKView("table"),children:"Table"})
+          ]
+        })]
       }), d.evaluations.length===0?s.jsxs("div", {
         className:"filter-row", children:[s.jsx("p", {className:"card-subtitle",children:"No players on your roster yet."}),
         s.jsx("button", {
           type:"button", className:"btn btn-primary btn-sm", onClick:()=>_("roster"), children:"Import or Add Roster"
         })]
+      }):(isMobile&&mKView==="cards")?s.jsx("div", {
+        className:"m-card-list", children:sortedEvals.map(p=>s.jsxs("article", {
+          className:"m-player-card", style:{opacity:p.eligible?1:.55}, children:[
+            s.jsxs("div", {
+              className:"m-player-card-top", children:[
+                s.jsxs("div", {
+                  style:{minInlineSize:0,flex:1}, children:[
+                    s.jsx("button", {type:"button",className:"player-btn",style:{fontSize:"0.95rem"},onClick:()=>A(p.player),children:p.player.name}),
+                    s.jsxs("div", {
+                      className:"filter-row", style:{marginTop:"0.2rem",gap:"0.3rem"}, children:[
+                        s.jsx("span", {className:"badge badge-neutral",children:p.player.positions.join("/")}),
+                        s.jsxs("span", {className:"badge badge-sky tabular",children:["Val ",p.evaluation.compositeScore]}),
+                        p.eligible?s.jsx("span", {className:`badge ${p.surplusScore>=4?"badge-green":p.surplusScore>=0?"badge-sky":"badge-rose"}`,children:p.surplusLabel}):s.jsx("span", {className:"badge badge-rose",children:p.ineligibleReason})
+                      ]
+                    })
+                  ]
+                }),
+                s.jsx("button", {
+                  type:"button", disabled:!p.eligible, className:`btn btn-sm ${p.selected?"btn-primary":"btn-secondary"}`, onClick:()=>T(y.id, p.player.id, {selectedKeeper:!p.selected,isKeeper:!p.selected}), children:p.selected?"Kept ✓":"Keep"
+                })
+              ]
+            }),
+            s.jsxs("div", {
+              style:{display:"grid",gridTemplateColumns:"1fr 1fr",gap:"0.45rem"}, children:[
+                s.jsxs("div", {
+                  className:"m-stepper", children:[
+                    s.jsx("span", {className:"muted",style:{fontSize:"0.74rem"},children:g.mode==="auction_salary"?"Prior $":"Draft Rd"}),
+                    s.jsxs("div", {
+                      style:{display:"inline-flex",alignItems:"center",gap:"0.3rem"}, children:[
+                        s.jsx("button", {type:"button",className:"m-stepper-btn",onClick:()=>g.mode==="auction_salary"?T(y.id, p.player.id, {auctionSalary:Math.max(1, (p.auctionSalaryRaw||1)-1)}):T(y.id, p.player.id, {draftRound:Math.max(1, (p.draftRoundRaw||g.undraftedRound||15)-1)}),children:"−"}),
+                        s.jsx("strong", {className:"tabular",style:{minInlineSize:24,textAlign:"center",fontSize:"0.84rem"},children:g.mode==="auction_salary"?`$${p.auctionSalaryRaw}`:(p.draftRoundRaw??"FA")}),
+                        s.jsx("button", {type:"button",className:"m-stepper-btn",onClick:()=>g.mode==="auction_salary"?T(y.id, p.player.id, {auctionSalary:Math.min(250, (p.auctionSalaryRaw||1)+1)}):T(y.id, p.player.id, {draftRound:Math.min(25, (p.draftRoundRaw||0)+1)}),children:"+"})
+                      ]
+                    })
+                  ]
+                }),
+                s.jsxs("div", {
+                  className:"m-stepper", children:[
+                    s.jsx("span", {className:"muted",style:{fontSize:"0.74rem"},children:"Yrs Kept"}),
+                    s.jsxs("div", {
+                      style:{display:"inline-flex",alignItems:"center",gap:"0.3rem"}, children:[
+                        s.jsx("button", {type:"button",className:"m-stepper-btn",onClick:()=>T(y.id, p.player.id, {yearsKept:Math.max(0, p.yearsKept-1)}),children:"−"}),
+                        s.jsx("strong", {className:"tabular",style:{minInlineSize:20,textAlign:"center",fontSize:"0.84rem"},children:p.yearsKept}),
+                        s.jsx("button", {type:"button",className:"m-stepper-btn",onClick:()=>T(y.id, p.player.id, {yearsKept:Math.min(10, p.yearsKept+1)}),children:"+"})
+                      ]
+                    })
+                  ]
+                })
+              ]
+            })
+          ]
+        }, p.player.id))
       }):s.jsx("div", {
         className:"table-wrapper", tabIndex:0, role:"region", "aria-label":"Keeper planner table", children:s.jsxs("table", {
           className:"data-table", children:[s.jsx("thead", {
@@ -2894,7 +3236,7 @@ function a1() {
   const {
     league:o, userTeam:y, playersById:f, enabledCategories:r, playerEvals:S, teamProfiles:tp, saveTradeScenario:T, deleteTradeScenario:B, executeTradeShift:A, pendingTradeDraft:_, setPendingTradeDraft:g, setInspectedPlayer:d, setActiveTab:h
   }
-  =zl(), p=L.useMemo(()=>o.teams.filter(Q=>Q.id!==y.id), [o.teams, y.id]), [w, H]=L.useState("analyzer"), [U, j]=L.useState(p[0]?.id??""), [O, J]=L.useState([]), [$, k]=L.useState([]), [ue, G]=L.useState(void 0), [z, X]=L.useState(void 0), [ee, he]=L.useState(""), [be, xe]=L.useState(!1), [tQuery, setTQuery]=L.useState(""), [tSort, setTSort]=L.useState("val"), [tStatKey, setTStatKey]=L.useState(""), [tStatOp, setTStatOp]=L.useState(">="), [tStatVal, setTStatVal]=L.useState(""), [fSort, setFSort]=L.useState("fit"), [fQuery, setFQuery]=L.useState("");
+  =zl(), isMobile=useIsMobile(), [mTradeStep, setMTradeStep]=L.useState("give"), [mVerdictOpen, setMVerdictOpen]=L.useState(!1), p=L.useMemo(()=>o.teams.filter(Q=>Q.id!==y.id), [o.teams, y.id]), [w, H]=L.useState("analyzer"), [U, j]=L.useState(p[0]?.id??""), [O, J]=L.useState([]), [$, k]=L.useState([]), [ue, G]=L.useState(void 0), [z, X]=L.useState(void 0), [ee, he]=L.useState(""), [be, xe]=L.useState(!1), [tQuery, setTQuery]=L.useState(""), [tSort, setTSort]=L.useState("val"), [tStatKey, setTStatKey]=L.useState(""), [tStatOp, setTStatOp]=L.useState(">="), [tStatVal, setTStatVal]=L.useState(""), [fSort, setFSort]=L.useState("fit"), [fQuery, setFQuery]=L.useState("");
   L.useEffect(()=>{p.some(Q=>Q.id===U)||(j(p[0]?.id??""),J([]),k([]))}, [p, U]), L.useEffect(()=> {
     _&&(j(_.partnerTeamId), J(_.givePlayerIds), k(_.receivePlayerIds), H("analyzer"), g(null))
   }, [_, g]);
@@ -3070,8 +3412,14 @@ function a1() {
           })
         ]
       }),
+      isMobile&&s.jsxs("div", {
+        className:"m-seg-2", role:"tablist", children:[
+          s.jsxs("button", {type:"button",className:`subtab ${mTradeStep==="give"?"active":""}`,onClick:()=>setMTradeStep("give"),children:["1. You Give (",O.length,")"]}),
+          s.jsxs("button", {type:"button",className:`subtab ${mTradeStep==="recv"?"active":""}`,onClick:()=>setMTradeStep("recv"),children:["2. You Get (",$.length,")"]})
+        ]
+      }),
       s.jsxs("div", {
-        className:"two-col-grid", children:[s.jsxs("section", {
+        className:`two-col-grid ${isMobile&&V?"m-trade-pad":""}`, children:[(!isMobile||mTradeStep==="give")&&s.jsxs("section", {
           className:"card", children:[s.jsxs("div", {
             className:"card-header", children:[s.jsxs("div", {
               children:[s.jsxs("h2", {
@@ -3090,7 +3438,7 @@ function a1() {
           }),
           s.jsx("div", {
             style: {
-              maxBlockSize:300, overflowY:"auto", display:"flex", flexDirection:"column", gap:"0.35rem"
+              maxBlockSize:isMobile?380:300, overflowY:"auto", display:"flex", flexDirection:"column", gap:"0.35rem"
             }, children:oe.map(Q=> {
               const re=O.includes(Q.id), v=S.get(Q.id);
               return s.jsxs("label", {
@@ -3110,7 +3458,7 @@ function a1() {
             })
           })]
         }),
-        s.jsxs("section", {
+        (!isMobile||mTradeStep==="recv")&&s.jsxs("section", {
           className:"card", children:[s.jsxs("div", {
             className:"card-header", children:[s.jsxs("div", {
               style:{flex:1,minInlineSize:0}, children:[s.jsx("h2", {
@@ -3131,7 +3479,7 @@ function a1() {
           }),
           s.jsx("div", {
             style: {
-              maxBlockSize:300, overflowY:"auto", display:"flex", flexDirection:"column", gap:"0.35rem"
+              maxBlockSize:isMobile?380:300, overflowY:"auto", display:"flex", flexDirection:"column", gap:"0.35rem"
             }, children:ge.map(Q=> {
               const re=$.includes(Q.id), v=S.get(Q.id);
               return s.jsxs("label", {
@@ -3151,7 +3499,61 @@ function a1() {
             })
           })]
         })]
-      }), V?s.jsxs("section", {
+      }), isMobile&&V&&s.jsxs(s.Fragment, {
+        children:[
+          s.jsxs("button", {
+            type:"button", className:"m-sticky-verdict", onClick:()=>setMVerdictOpen(!0), children:[
+              s.jsxs("span", {
+                className:V.verdict==="Clear Win"||V.verdict==="Slight Edge"?"text-green":V.verdict==="Fair Deal"?"text-sky":"text-rose", children:[V.verdict, " • ", V.netValueDelta>=0?`+${V.netValueDelta}`:V.netValueDelta, " Net • ", V.fairnessScore, "% Fair"]
+              }),
+              s.jsx("span", {children:"Breakdown ▴"})
+            ]
+          }),
+          s.jsx(MobileSheet, {
+            open:mVerdictOpen,
+            onClose:()=>setMVerdictOpen(!1),
+            title:`Trade Verdict: ${V.verdict}`,
+            subtitle:`Sent ${V.giveValue} vs Received ${V.receiveValue} (${V.netValueDelta>=0?`+${V.netValueDelta}`:V.netValueDelta}) • ${V.fairnessScore}% Fair`,
+            children:s.jsxs(s.Fragment, {
+              children:[
+                V.breakdown&&s.jsxs("div", {
+                  className:"kpi-grid", children:[
+                    s.jsxs("div", {className:"kpi-tile",children:[s.jsx("span", {className:"kpi-label",children:"2027 Proj"}), s.jsx("span", {className:`kpi-value tabular ${V.breakdown.projDelta>=0?"text-green":"text-rose"}`,children:V.breakdown.projDelta>=0?`+${V.breakdown.projDelta}`:V.breakdown.projDelta})]}),
+                    s.jsxs("div", {className:"kpi-tile",children:[s.jsx("span", {className:"kpi-label",children:"Expected xStats"}), s.jsx("span", {className:`kpi-value tabular ${(V.breakdown.expectedDelta??0)>=0?"text-green":"text-rose"}`,children:(V.breakdown.expectedDelta??0)>=0?`+${V.breakdown.expectedDelta??0}`:V.breakdown.expectedDelta})]}),
+                    s.jsxs("div", {className:"kpi-tile",children:[s.jsx("span", {className:"kpi-label",children:"2027 ECR"}), s.jsx("span", {className:`kpi-value tabular ${V.breakdown.ecrDelta>=0?"text-green":"text-rose"}`,children:V.breakdown.ecrDelta>=0?`+${V.breakdown.ecrDelta}`:V.breakdown.ecrDelta})]}),
+                    s.jsxs("div", {className:"kpi-tile",children:[s.jsx("span", {className:"kpi-label",children:"Scarcity / Dyn"}), s.jsxs("span", {className:`kpi-value tabular ${V.breakdown.dynastyDelta>=0?"text-green":"text-rose"}`,style:{fontSize:"0.98rem"},children:[V.breakdown.scarcityDelta>=0?`+${V.breakdown.scarcityDelta}`:V.breakdown.scarcityDelta," / ",V.breakdown.dynastyDelta>=0?`+${V.breakdown.dynastyDelta}`:V.breakdown.dynastyDelta]})]})
+                  ]
+                }),
+                V.insights.length>0&&s.jsx("ul", {style:{margin:0,paddingLeft:"1.1rem",fontSize:"0.82rem",display:"flex",flexDirection:"column",gap:"0.2rem"},children:V.insights.map((Q, re)=>s.jsx("li", {children:Q}, re))}),
+                s.jsx("div", {
+                  className:"category-board m-cat-3", children:V.userCategoryDeltas.map(Q=> {
+                    const re=Math.abs(Q.delta)<.001;
+                    return s.jsxs("div", {
+                      className:`cat-tile ${re?"":Q.improved?"win":"loss"}`, children:[
+                        s.jsxs("div", {className:"cat-tile-top",children:[s.jsx("span", {children:Q.category.key}), Q.wasNeed&&s.jsx("span", {className:"text-amber",children:"NEED"})]}),
+                        s.jsxs("div", {className:"tabular",style:{fontSize:"0.76rem"},children:[Q.beforeFormatted,"→",s.jsx("strong", {className:re?"":Q.improved?"text-green":"text-rose",children:Q.afterFormatted})]})
+                      ]
+                    }, Q.category.key);
+                  })
+                }),
+                s.jsxs("div", {style:{background:"var(--surface-elev)",borderRadius:"var(--radius-sm)",padding:"0.65rem",fontSize:"0.8rem",color:"var(--muted)"},children:[s.jsx("strong", {children:"Pitch:"}), " “", V.pitchText, "”"]}),
+                s.jsxs("div", {
+                  style:{display:"grid",gridTemplateColumns:"1fr 1fr",gap:"0.5rem"}, children:[
+                    s.jsxs("button", {type:"button",className:"btn btn-primary btn-sm",onClick:()=>{tt();setMVerdictOpen(!1)},children:[s.jsx(wi, {size:14}), " Execute"]}),
+                    s.jsxs("button", {type:"button",className:"btn btn-secondary btn-sm",onClick:()=>void ye(),children:[be?s.jsx(cy, {size:14}):s.jsx(ry, {size:14}), be?"Copied!":"Copy Pitch"]})
+                  ]
+                }),
+                s.jsxs("div", {
+                  style:{display:"flex",gap:"0.45rem"}, children:[
+                    s.jsx("input", {type:"text",className:"input",placeholder:"Name to save…",value:ee,onChange:Q=>he(Q.target.value)}),
+                    s.jsx("button", {type:"button",className:"btn btn-secondary btn-sm",onClick:()=>{Se();setMVerdictOpen(!1)},children:"Save"})
+                  ]
+                })
+              ]
+            })
+          })
+        ]
+      }), !isMobile&&(V?s.jsxs("section", {
         className:"card", children:[s.jsxs("div", {
           className:"card-header", children:[s.jsxs("div", {
             children:[s.jsxs("h2", {
@@ -3259,7 +3661,7 @@ function a1() {
           className:"card-subtitle", children:["Check one or more players on each side above to evaluate live MLB category impact and keeper surplus, or switch to ",
           s.jsx("strong", {children:"Trade Finder"}), "!"]
         })
-      })]
+      }))]
     }), w==="finder"&&s.jsxs(s.Fragment, {
       children:[
       s.jsx("section", {
@@ -3375,12 +3777,20 @@ function i1() {
   const {
     league:o, playersById:y, deletePlayerNote:f, addLeagueNote:r, deleteLeagueNote:S, toggleWatchlist:T, setInspectedPlayer:B
   }
-  =zl(), [A, _]=L.useState("ALL"), [g, d]=L.useState(""), [h, p]=L.useState(""), w=L.useMemo(()=>Object.values(o.playerNotes).filter(j=>A==="ALL"||j.tags.includes(A)).sort((j, O)=>O.updatedAt.localeCompare(j.updatedAt)), [o.playerNotes, A]), H=L.useMemo(()=>o.watchlist.map(j=>y.get(j)).filter(j=>!!j), [o.watchlist, y]), U=j=> {
+  =zl(), isMobile=useIsMobile(), [mNotesTab, setMNotesTab]=L.useState("players"), [A, _]=L.useState("ALL"), [g, d]=L.useState(""), [h, p]=L.useState(""), w=L.useMemo(()=>Object.values(o.playerNotes).filter(j=>A==="ALL"||j.tags.includes(A)).sort((j, O)=>O.updatedAt.localeCompare(j.updatedAt)), [o.playerNotes, A]), H=L.useMemo(()=>o.watchlist.map(j=>y.get(j)).filter(j=>!!j), [o.watchlist, y]), U=j=> {
     j.preventDefault(), !(!g.trim()&&!h.trim())&&(r(g, h), d(""), p(""))
   };
-  return s.jsx("div", {
-    style:{display:"flex",flexDirection:"column",gap:"1.1rem"}, children:s.jsxs("div", {
-      className:"split-grid", children:[s.jsxs("section", {
+  return s.jsxs("div", {
+    style:{display:"flex",flexDirection:"column",gap:"1.1rem"}, children:[
+    isMobile&&s.jsxs("div", {
+      className:"m-seg-3", role:"tablist", children:[
+        s.jsxs("button", {type:"button",className:`subtab ${mNotesTab==="players"?"active":""}`,onClick:()=>setMNotesTab("players"),children:["Notes (",w.length,")"]}),
+        s.jsxs("button", {type:"button",className:`subtab ${mNotesTab==="watch"?"active":""}`,onClick:()=>setMNotesTab("watch"),children:["Watch (",H.length,")"]}),
+        s.jsxs("button", {type:"button",className:`subtab ${mNotesTab==="strat"?"active":""}`,onClick:()=>setMNotesTab("strat"),children:["Strategy (",o.leagueNotes.length,")"]})
+      ]
+    }),
+    s.jsxs("div", {
+      className:"split-grid", children:[(!isMobile||mNotesTab==="players")&&s.jsxs("section", {
         className:"card", children:[s.jsx("div", {
           className:"card-header", children:s.jsxs("div", {
             children:[s.jsxs("h1", {
@@ -3421,8 +3831,8 @@ function i1() {
           })
         })]
       }),
-      s.jsxs("div", {
-        style:{display:"flex",flexDirection:"column",gap:"1rem"}, children:[s.jsxs("section", {
+      (!isMobile||mNotesTab!=="players")&&s.jsxs("div", {
+        style:{display:"flex",flexDirection:"column",gap:"1rem"}, children:[(!isMobile||mNotesTab==="watch")&&s.jsxs("section", {
           className:"card", children:[s.jsxs("h2", {
             className:"card-title", children:[s.jsx(yu, {size:18,className:"text-amber"}), "Watchlist (", H.length, ")"]
           }), H.length===0?s.jsx("p", {
@@ -3441,7 +3851,7 @@ function i1() {
             }, j.id))
           })]
         }),
-        s.jsxs("section", {
+        (!isMobile||mNotesTab==="strat")&&s.jsxs("section", {
           className:"card", children:[s.jsx("h2", {className:"card-title",children:"League Strategy Notebook"}),
           s.jsxs("form", {
             onSubmit:U, style:{display:"flex",flexDirection:"column",gap:"0.55rem"}, children:[s.jsx("input", {
@@ -3473,7 +3883,7 @@ function i1() {
           })]
         })]
       })]
-    })
+    })]
   })
 }
 function parseYahooPositionsText(rawText, players) {
@@ -3520,8 +3930,9 @@ function d1() {
   const {
     mlbPlayers:o, playersById:y, league:f, userTeam:r, enabledCategories:S, playerEvals:T, updateDraftPlan:A, updateRosterEntryMeta, setInspectedPlayer:g, bulkSetPlayerPositions
   }
-  =zl();
+  =zl(), isMobile=useIsMobile();
   const[sub, setSub]=L.useState("boards");
+  const[mNeedsOpen, setMNeedsOpen]=L.useState(!1);
   const[q, setQ]=L.useState("");
   const[posFilter, setPosFilter]=L.useState("ALL");
   const[sortBy, setSortBy]=L.useState("adp");
@@ -3611,7 +4022,8 @@ function d1() {
   }, {
     id:"PROSPECTS", label:"Top Prospects"
   }];
-  const visibleGroups=posFilter==="ALL"?boardGroups:boardGroups.filter(x=>x.id===posFilter);
+  const effectivePosFilter=isMobile&&posFilter==="ALL"?"C":posFilter;
+  const visibleGroups=effectivePosFilter==="ALL"?boardGroups:boardGroups.filter(x=>x.id===effectivePosFilter);
   const getGroupPlayers=gid=> {
     const needle=q.trim().toLowerCase();
     const list=o.filter(p=> {
@@ -3621,7 +4033,7 @@ function d1() {
       if(needle&&!p.name.toLowerCase().includes(needle)&&!p.proTeam.toLowerCase().includes(needle))return!1;
       return!0;
     });
-    return sortPlayers(list).slice(0, posFilter==="ALL"?10:35);
+    return sortPlayers(list).slice(0, effectivePosFilter==="ALL"?10:35);
   };
   // Cheat Sheet CRUD & Reordering
   const addToCheatSheet=pid=> {
@@ -3830,9 +4242,21 @@ function d1() {
           type:"button", className:"btn btn-ghost btn-sm", onClick:()=>setMsg(null), "aria-label":"Dismiss", children:s.jsx(Dn, {size:14})
         })]
       })]
-    }), myKeeperPlayers.length>0&&s.jsx(KeeperCorePanel, {
+    }), myKeeperPlayers.length>0&&(isMobile?s.jsxs("div", {
+      style:{display:"flex",flexDirection:"column",gap:"0.55rem"}, children:[
+        s.jsxs("button", {
+          type:"button", className:"m-accordion-btn", onClick:()=>setMNeedsOpen(v=>!v), children:[
+            s.jsxs("span", {children:[myKeeperPlayers.length, " Keepers • ", myKeeperAnalysis.weakCats.length>0?`Needs: ${myKeeperAnalysis.weakCats.map(x=>x.cat.key).slice(0,4).join(", ")}`:"Balanced Core"]}),
+            s.jsx("span", {className:"text-sky",children:mNeedsOpen?"Hide ▴":"Stats ▾"})
+          ]
+        }),
+        mNeedsOpen&&s.jsx(KeeperCorePanel, {
+          keeperPlayers:myKeeperPlayers, enabledCats:S, playerEvals:T, title:`Post-Keeper Needs & 2027 Projected Keeper Core (${myKeeperPlayers.length} Keepers)`
+        })
+      ]
+    }):s.jsx(KeeperCorePanel, {
       keeperPlayers:myKeeperPlayers, enabledCats:S, playerEvals:T, title:`Post-Keeper Needs & 2027 Projected Keeper Core (${myKeeperPlayers.length} Keepers)`
-    }), sub==="cheatsheet"&&s.jsxs(s.Fragment, {
+    })), sub==="cheatsheet"&&s.jsxs(s.Fragment, {
       children:[
       s.jsxs("section", {
         className:"card", children:[
@@ -4012,11 +4436,11 @@ function d1() {
           })]
         }),
         s.jsxs("div", {
-          className:"filter-row", children:[
-          s.jsx("button", {
+          className:isMobile?"mobile-chip-strip":"filter-row", children:[
+          !isMobile&&s.jsx("button", {
             type:"button", className:`pill-btn ${posFilter==="ALL"?"active":""}`, onClick:()=>setPosFilter("ALL"), children:"All Positions"
           }), boardGroups.map(bg=>s.jsx("button", {
-            type:"button", className:`pill-btn ${posFilter===bg.id?"active":""}`, onClick:()=>setPosFilter(bg.id), children:bg.id==="PROSPECTS"?"Prospects":bg.id
+            type:"button", className:`pill-btn ${effectivePosFilter===bg.id?"active":""}`, onClick:()=>setPosFilter(bg.id), children:bg.id==="PROSPECTS"?"Prospects":bg.id
           }, bg.id))]
         })]
       }),
@@ -4190,7 +4614,7 @@ function y1() {
   const {
     mlbPlayers:o, playersById:y, league:f, userTeam:r, playerEvals:T, updateDraftPlan:A, assignPlayerToTeam:_, setInspectedPlayer:g
   }
-  =zl();
+  =zl(), isMobile=useIsMobile(), [mDView, setMDView]=L.useState("cards");
   const[q, setQ]=L.useState("");
   const[pos, setPos]=L.useState("ALL");
   const[pool, setPool]=L.useState("ALL");
@@ -4237,7 +4661,22 @@ function y1() {
   const posList=["ALL", "C", "1B", "2B", "3B", "SS", "OF", "SP", "RP"];
   return s.jsxs("div", {
     style:{display:"flex",flexDirection:"column",gap:"1rem"}, children:[
-    s.jsxs("section", {
+    isMobile?s.jsxs("section", {
+      className:"card", style:{flexDirection:"row",alignItems:"center",justifyContent:"space-between",gap:"0.6rem"}, children:[
+        s.jsxs("div", {
+          children:[
+            s.jsx("div", {className:"kpi-label",children:"My Dynasty Value"}),
+            s.jsx("div", {className:"kpi-value tabular text-green",style:{fontSize:"1.25rem"},children:myDynastyTotal.toLocaleString()})
+          ]
+        }),
+        s.jsxs("div", {
+          style:{textAlign:"right"}, children:[
+            s.jsx("div", {className:"kpi-label",children:"#1 Asset • My Prospects"}),
+            s.jsxs("div", {style:{fontWeight:800,fontSize:"0.86rem"},children:[topDynasty?.name||"—", " • ", myProspectCount, " Pros"]})
+          ]
+        })
+      ]
+    }):s.jsxs("section", {
       className:"kpi-grid", children:[
       s.jsxs("div", {
         className:"kpi-tile", children:[
@@ -4285,17 +4724,26 @@ function y1() {
             className:"card-subtitle", children:"Long-term Dynasty trade values (1–100) combining 2027 projections, age curves, position scarcity, and prospect pedigree."
           })]
         }),
-        s.jsxs("select", {
-          className:"league-select", style:{width:"auto"}, value:sortBy, onChange:e=> {
-            const v=e.target.value;
-            setSortBy(v);
-            toggleDynSort(v==="adp"?"ecr":v, v!=="proj");
-          }, children:[
-          s.jsx("option", {value:"dynasty",children:"Sort: Dynasty Rank"}),
-          s.jsx("option", {value:"ecr",children:"Sort: 2027 ECR"}),
-          s.jsx("option", {value:"adp",children:"Sort: 2027 ADP"}),
-          s.jsx("option", {value:"proj",children:"Sort: 2027 Proj Value"}),
-          s.jsx("option", {value:"age",children:"Sort: Youngest"})]
+        s.jsxs("div", {
+          className:"filter-row", children:[
+          isMobile&&s.jsxs("div", {
+            className:"m-seg-2", style:{padding:"0.18rem"}, children:[
+              s.jsx("button", {type:"button",className:`subtab ${mDView==="cards"?"active":""}`,style:{minBlockSize:34,padding:"0.2rem 0.6rem"},onClick:()=>setMDView("cards"),children:"Cards"}),
+              s.jsx("button", {type:"button",className:`subtab ${mDView==="table"?"active":""}`,style:{minBlockSize:34,padding:"0.2rem 0.6rem"},onClick:()=>setMDView("table"),children:"Table"})
+            ]
+          }),
+          s.jsxs("select", {
+            className:"league-select", style:{width:"auto"}, value:sortBy, onChange:e=> {
+              const v=e.target.value;
+              setSortBy(v);
+              toggleDynSort(v==="adp"?"ecr":v, v!=="proj");
+            }, children:[
+            s.jsx("option", {value:"dynasty",children:"Sort: Dynasty Rank"}),
+            s.jsx("option", {value:"ecr",children:"Sort: 2027 ECR"}),
+            s.jsx("option", {value:"adp",children:"Sort: 2027 ADP"}),
+            s.jsx("option", {value:"proj",children:"Sort: 2027 Proj Value"}),
+            s.jsx("option", {value:"age",children:"Sort: Youngest"})]
+          })]
         })]
       }),
       s.jsxs("div", {
@@ -4310,16 +4758,61 @@ function y1() {
         })]
       }),
       s.jsx("div", {
-        className:"filter-row", children:[{id:"ALL",l:"All Players"}, {id:"PROSPECTS",l:"Prospects Only"}, {id:"MLB",l:"MLB Only"}, {id:"AVAILABLE",l:"Available (FA)"}].map(x=>s.jsx("button", {
+        className:isMobile?"mobile-chip-strip":"filter-row", children:[{id:"ALL",l:"All Players"}, {id:"PROSPECTS",l:"Prospects Only"}, {id:"MLB",l:"MLB Only"}, {id:"AVAILABLE",l:"Available (FA)"}].map(x=>s.jsx("button", {
           type:"button", className:`pill-btn ${pool===x.id?"active":""}`, onClick:()=>setPool(x.id), children:x.l
         }, x.id))
       }),
       s.jsx("div", {
-        className:"filter-row", children:posList.map(x=>s.jsx("button", {
+        className:isMobile?"mobile-chip-strip":"filter-row", children:posList.map(x=>s.jsx("button", {
           type:"button", className:`pill-btn ${pos===x?"active":""}`, onClick:()=>setPos(x), children:x
         }, x))
       }),
-      s.jsx("div", {
+      (isMobile&&mDView==="cards")?s.jsx("div", {
+        className:"m-card-list", children:filteredPool.map(p=> {
+          const ow=ownerMap.get(p.id);
+          const inQ=queueSet.has(p.id);
+          return s.jsxs("article", {
+            className:"m-player-card", children:[
+              s.jsxs("div", {
+                className:"m-player-card-top", children:[
+                  s.jsxs("div", {
+                    style:{minInlineSize:0,flex:1}, children:[
+                      s.jsxs("div", {
+                        style:{display:"flex",alignItems:"center",gap:"0.35rem"}, children:[
+                          s.jsxs("span", {className:"muted tabular",style:{fontSize:"0.76rem",fontWeight:700},children:["#",p.dynastyRank]}),
+                          s.jsx("button", {type:"button",className:"player-btn",style:{fontSize:"0.95rem"},onClick:()=>g(p),children:p.name})
+                        ]
+                      }),
+                      s.jsxs("div", {className:"kpi-sub",children:[p.positions.join("/")," • ",p.proTeam," • Age ",p.age||"—",p.isProspect?` • ${p.prospectFv} FV`:""]})
+                    ]
+                  }),
+                  s.jsx("span", {
+                    className:`badge ${(p.dynastyScore||0)>=90?"badge-amber":(p.dynastyScore||0)>=80?"badge-green":(p.dynastyScore||0)>=68?"badge-sky":"badge-neutral"} tabular`, children:`${p.dynastyScore} • ${p.dynastyTier}`
+                  })
+                ]
+              }),
+              p.grades&&s.jsxs("div", {
+                style:{display:"flex",alignItems:"center",justifyContent:"space-between",gap:"0.4rem",fontSize:"0.76rem"}, className:"tabular", children:[
+                  s.jsxs("span", {className:"muted",children:["Flr ", s.jsx("strong", {children:`${p.grades.floorGrade} (${p.grades.floor2080})`}), " → Ceil ", s.jsx("strong", {className:"text-green",children:`${p.grades.ceilingGrade} (${p.grades.ceiling2080})`})]}),
+                  s.jsx("span", {className:`badge ${signalBadgeClass(p.grades.signal)}`,children:p.grades.signal})
+                ]
+              }),
+              s.jsx("div", {className:"kpi-sub tabular",children:format2027Line(p)}),
+              s.jsxs("div", {
+                style:{display:"flex",alignItems:"center",justifyContent:"space-between",gap:"0.4rem"}, children:[
+                  ow?s.jsx("span", {className:`badge ${ow.team.isUser?"badge-green":"badge-neutral"}`,children:ow.team.name}):s.jsx("span", {className:"badge badge-sky",children:"Free Agent"}),
+                  s.jsxs("div", {
+                    style:{display:"inline-flex",gap:"0.35rem"}, children:[
+                      !ow&&s.jsx("button", {type:"button",className:"btn btn-primary btn-sm",onClick:()=>_(p.id, r.id),children:"+ Add"}),
+                      s.jsx("button", {type:"button",className:`btn btn-sm ${inQ?"btn-secondary":"btn-ghost"}`,onClick:()=>toggleQueue(p.id),children:s.jsx(yu, {size:14,className:inQ?"text-amber":""})})
+                    ]
+                  })
+                ]
+              })
+            ]
+          }, p.id);
+        })
+      }):s.jsx("div", {
         className:"table-wrapper", tabIndex:0, children:s.jsxs("table", {
           className:"data-table", children:[
           s.jsx("thead", {
@@ -4407,7 +4900,7 @@ function b1() {
   const {
     mlbPlayers:o, league:f, userTeam:r, enabledCategories:S, playerEvals:T, assignPlayerToTeam:_, setInspectedPlayer:g
   }
-  =zl();
+  =zl(), isMobile=useIsMobile(), [mLbView, setMLbView]=L.useState("cards");
   const[q, setQ]=L.useState("");
   const[pool, setPool]=L.useState("all");
   const[pos, setPos]=L.useState("ALL");
@@ -4481,7 +4974,17 @@ function b1() {
                   })
                 ]
               }),
-              s.jsxs("span", {className:"badge badge-neutral tabular",children:[o.length.toLocaleString()," total players"]})
+              s.jsxs("div", {
+                className:"filter-row", children:[
+                  isMobile&&s.jsxs("div", {
+                    className:"m-seg-2", style:{padding:"0.18rem"}, children:[
+                      s.jsx("button", {type:"button",className:`subtab ${mLbView==="cards"?"active":""}`,style:{minBlockSize:34,padding:"0.2rem 0.6rem"},onClick:()=>setMLbView("cards"),children:"Cards"}),
+                      s.jsx("button", {type:"button",className:`subtab ${mLbView==="table"?"active":""}`,style:{minBlockSize:34,padding:"0.2rem 0.6rem"},onClick:()=>setMLbView("table"),children:"Table"})
+                    ]
+                  }),
+                  s.jsxs("span", {className:"badge badge-neutral tabular",children:[o.length.toLocaleString()," total players"]})
+                ]
+              })
             ]
           }),
           s.jsxs("div", {
@@ -4490,8 +4993,18 @@ function b1() {
                 style:{position:"relative",flex:"1 1 220px",minInlineSize:0}, children:[
                   s.jsx(dy, {size:16,style:{position:"absolute",left:12,top:"50%",transform:"translateY(-50%)",color:"var(--muted)"}}),
                   s.jsx("input", {
-                    type:"search", className:"input", style:{paddingLeft:"2.2rem"}, placeholder:"Search any player, team, owner, or stat (e.g. HR>=30, K>=180, ERA<=3.2)…", value:q, onChange:e=>setQ(e.target.value)
+                    type:"search", className:"input", style:{paddingLeft:"2.2rem"}, placeholder:isMobile?"Search player, team, or HR>=30…":"Search any player, team, owner, or stat (e.g. HR>=30, K>=180, ERA<=3.2)…", value:q, onChange:e=>setQ(e.target.value)
                   })
+                ]
+              }),
+              isMobile&&s.jsxs("select", {
+                className:"league-select", style:{width:"auto"}, "aria-label":"Sort leaderboard", value:lbSort.key, onChange:e=>{const v=e.target.value;const cat=eo.find(c=>c.key===v);toggleLbSort(v, v==="ecr"||v==="adp"||v==="name"||(cat&&!cat.higherIsBetter));}, children:[
+                  s.jsx("option", {value:"val",children:"Sort: Val"}),
+                  s.jsx("option", {value:"expected",children:"Sort: Expected"}),
+                  s.jsx("option", {value:"ecr",children:"Sort: ECR"}),
+                  s.jsx("option", {value:"dynasty",children:"Sort: Dynasty"}),
+                  s.jsx("option", {value:"adp",children:"Sort: ADP"}),
+                  activeCats.map(c=>s.jsxs("option", {value:c.key,children:["Stat: ",c.key]}, c.key))
                 ]
               }),
               s.jsxs("div", {
@@ -4528,7 +5041,7 @@ function b1() {
             ]
           }),
           s.jsx("div", {
-            className:"filter-row", children:[
+            className:isMobile?"mobile-chip-strip":"filter-row", children:[
               {id:"all",l:"All Players"},
               {id:"hitters",l:"Hitters"},
               {id:"pitchers",l:"Pitchers"},
@@ -4541,11 +5054,65 @@ function b1() {
             }, x.id))
           }),
           s.jsx("div", {
-            className:"filter-row", children:posList.map(x=>s.jsx("button", {
+            className:isMobile?"mobile-chip-strip":"filter-row", children:posList.map(x=>s.jsx("button", {
               type:"button", className:`pill-btn ${pos===x?"active":""}`, onClick:()=>setPos(x), children:x
             }, x))
           }),
-          s.jsx("div", {
+          (isMobile&&mLbView==="cards")?s.jsx("div", {
+            className:"m-card-list", children:rows.map((p, idx)=> {
+              const ow=ownerMap.get(p.id);
+              const ev=T.get(p.id);
+              const pCats=S.filter(c=>c.group===(p.isPitcher&&!p.isHitter?"pitching":"batting"));
+              const orderedCats=pCats.slice().sort((a, b)=>a.key===lbSort.key?-1:b.key===lbSort.key?1:0);
+              return s.jsxs("article", {
+                className:"m-player-card", children:[
+                  s.jsxs("div", {
+                    className:"m-player-card-top", children:[
+                      s.jsxs("div", {
+                        style:{minInlineSize:0,flex:1}, children:[
+                          s.jsxs("div", {
+                            style:{display:"flex",alignItems:"center",gap:"0.35rem"}, children:[
+                              s.jsxs("span", {className:"muted tabular",style:{fontSize:"0.74rem",fontWeight:700},children:["#",idx+1]}),
+                              s.jsx("button", {type:"button",className:"player-btn",style:{fontSize:"0.94rem"},onClick:()=>g(p),children:p.name})
+                            ]
+                          }),
+                          s.jsxs("div", {
+                            className:"filter-row", style:{marginTop:"0.2rem",gap:"0.3rem"}, children:[
+                              s.jsx("span", {className:"badge badge-sky",children:p.positions.join("/")}),
+                              s.jsx("span", {className:"badge badge-neutral",children:p.proTeam}),
+                              s.jsxs("span", {className:"kpi-sub tabular",children:["ECR #",p.ecrRank||"—"]}),
+                              ow?s.jsxs("span", {className:`badge ${ow.team.isUser?"badge-green":ow.kept?"badge-purple":"badge-neutral"}`,children:[ow.team.name, ow.kept?" (K)":""]}):s.jsx("button", {type:"button",className:"btn btn-primary btn-sm",style:{padding:"0.12rem 0.45rem",minBlockSize:"auto",fontSize:"0.72rem"},onClick:()=>_(p.id, r.id),children:"+ FA"})
+                            ]
+                          })
+                        ]
+                      }),
+                      s.jsxs("div", {
+                        style:{textAlign:"right",flexShrink:0}, children:[
+                          s.jsx("span", {className:`badge ${(ev?.compositeScore??50)>=82?"badge-green":(ev?.compositeScore??50)>=65?"badge-sky":"badge-neutral"} tabular`,children:`Val ${ev?.compositeScore??"—"}`}),
+                          p.grades&&s.jsxs("div", {
+                            style:{marginTop:"0.2rem",display:"flex",alignItems:"center",justifyContent:"flex-end",gap:"0.25rem"}, children:[
+                              s.jsxs("span", {className:"kpi-sub tabular",style:{fontWeight:700},children:[p.grades.currentGrade,"→",p.grades.expectedGrade]}),
+                              p.grades.signal!=="Earned"&&s.jsx("span", {className:`badge ${signalBadgeClass(p.grades.signal)}`,style:{fontSize:"0.62rem",padding:"0.04rem 0.3rem"},children:p.grades.signal==="Buy Low"?"BL":"SH"})
+                            ]
+                          })
+                        ]
+                      })
+                    ]
+                  }),
+                  s.jsx("div", {
+                    className:"m-stat-strip", children:orderedCats.map(c=> {
+                      const val=p.stats[c.key];
+                      if(val===void 0)return null;
+                      const gm=gradeMetric(c.key, val);
+                      return s.jsxs("span", {
+                        className:"m-stat-chip tabular", style:{borderColor:c.key===lbSort.key?"var(--sky)":`color-mix(in srgb, ${gm.barColor} 45%, var(--border))`}, children:[s.jsxs("span", {className:"muted",children:[c.key," "]}), s.jsx("strong", {className:gm.colorClass,children:ya(val, c)})]
+                      }, c.key);
+                    })
+                  })
+                ]
+              }, p.id);
+            })
+          }):s.jsx("div", {
             className:"table-wrapper", tabIndex:0, role:"region", "aria-label":"All MLB players leaderboard", children:s.jsxs("table", {
               className:"data-table", children:[
                 s.jsx("thead", {
