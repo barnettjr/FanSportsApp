@@ -1,5 +1,9 @@
 # RosterIQ Changelog
 
+## v2.4.1 — 2026-12-24
+- **Strict 60-Day News Cutoff & Newest-First Sorting:** Expert News feeds now query `when:60d` and strictly filter out any article older than 60 days (2 months) client-side with Safari-safe date parsing, sorted newest-first.
+- **15-Minute Live Intel Auto-Refresh:** Player Card live sabermetrics, pitch arsenal, and news feeds automatically expire and re-fetch after 15 minutes instead of caching for the entire browser session.
+
 ## v2.4.0 — 2026-12-24
 - **5-Tier Color-Graded Scale for ALL Metrics:** Every standard hitting/pitching stat, advanced Statcast/sabermetric stat, pitch grade, and scouting tool is color-coded across a 5-tier scale (**Elite → Good → Avg → Below → Poor**) with percentile bars on Player Cards and colored stat values across Rosters, Free Agents, and the All-MLB Leaderboard.
 - **Advanced Metrics & Statcast Profile:** Added **wOBA, xwOBA, wRC+, Hard-Hit%, Barrel%, Contact%, Avg EV, ISO, BB%, K%** for hitters and **FIP, xERA, K%, BB%, Whiff%, GB%, Stuff+** for pitchers — pulling live `statsapi.mlb.com` sabermetrics & `seasonAdvanced` data blended with Statcast-calibrated expected models.

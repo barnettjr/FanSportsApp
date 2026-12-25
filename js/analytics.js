@@ -1,5 +1,5 @@
 /**
- * RosterIQ Advanced Analytics, Stat Grading, Scouting & Expert Feeds (v2.4.0)
+ * RosterIQ Advanced Analytics, Stat Grading, Scouting & Expert Feeds (v2.4.1)
  * ---------------------------------------------------------------------------
  * - 5-tier color grading scale (Elite / Good / Avg / Below / Poor) for ALL metrics
  * - Advanced metrics: wOBA, xwOBA, Hard-Hit%, Barrel%, Contact%, K%, BB%, wRC+, ISO,
@@ -388,17 +388,29 @@ function buildEstimatedPitchArsenal(player) {
 }
 
 const DEEP_INTEL_CACHE = new Map();
+const DEEP_INTEL_TTL_MS = 15 * 60 * 1000; // Refresh live news & MLB intel every 15 min
+const MAX_NEWS_AGE_MS = 60 * 24 * 60 * 60 * 1000; // Never show articles older than 60 days (2 months)
+
+function parseRssTimestamp(raw) {
+  if (!raw) return 0;
+  const s = String(raw).trim();
+  // Safari-safe parsing for "YYYY-MM-DD HH:MM:SS" from rss2json
+  const normalized = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(s) ? s.replace(" ", "T") + "Z" : s;
+  const ts = Date.parse(normalized);
+  return Number.isFinite(ts) ? ts : 0;
+}
 
 /**
  * On-demand live fetcher for a player's Card:
  * - Official MLB Sabermetrics + SeasonAdvanced (statsapi.mlb.com)
  * - Official MLB Pitch Arsenal (pitch types, usage %, velocity, pitch grades)
- * - Live Expert News & Recommendations Feed (Google News MLB Fantasy / FanGraphs / RotoBaller via RSS2JSON)
+ * - Live Expert News & Recommendations Feed (strictly <= 60 days old, sorted newest-first)
  */
 export async function fetchPlayerDeepIntel(player, season) {
   if (!player) return null;
   const cacheKey = `${player.id}-${season || 2026}`;
-  if (DEEP_INTEL_CACHE.has(cacheKey)) return DEEP_INTEL_CACHE.get(cacheKey);
+  const cached = DEEP_INTEL_CACHE.get(cacheKey);
+  if (cached && Date.now() - cached.cachedAt < DEEP_INTEL_TTL_MS) return cached;
 
   const yr = season || new Date().getFullYear();
   const isPit = player.isPitcher && !player.isHitter;
@@ -480,24 +492,31 @@ export async function fetchPlayerDeepIntel(player, season) {
     }
   }
 
-  // 2. Live Expert News & Recommendations Feed via RSS2JSON (Google News MLB Fantasy / FanGraphs / RotoBaller / MLBTR)
-  const qNews = encodeURIComponent(`"${player.name}" MLB fantasy OR FanGraphs OR Rotoworld OR Statcast`);
+  // 2. Live Expert News & Recommendations Feed via RSS2JSON (strictly <= 60 days old, newest-first)
+  const qNews = encodeURIComponent(`"${player.name}" (MLB OR fantasy OR FanGraphs OR Rotoworld OR Statcast) when:60d`);
   const rssUrl = encodeURIComponent(`https://news.google.com/rss/search?q=${qNews}&hl=en-US&gl=US&ceid=US:en`);
+  const cutoffMs = Date.now() - MAX_NEWS_AGE_MS;
   tasks.push(
     fetch(`https://api.rss2json.com/v1/api.json?rss_url=${rssUrl}`)
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
         if (data?.status === "ok" && Array.isArray(data.items)) {
-          news = data.items.slice(0, 6).map((item) => {
-            const titleParts = String(item.title || "").split(" - ");
-            const source = titleParts.length > 1 ? titleParts.pop().trim() : (item.author || "MLB News");
-            return {
-              title: titleParts.join(" - ").trim() || item.title,
-              source,
-              url: item.link,
-              pubDate: item.pubDate ? new Date(item.pubDate).toLocaleDateString() : ""
-            };
-          });
+          news = data.items
+            .map((item) => {
+              const pubTs = parseRssTimestamp(item.pubDate);
+              const titleParts = String(item.title || "").split(" - ");
+              const source = titleParts.length > 1 ? titleParts.pop().trim() : (item.author || "MLB News");
+              return {
+                title: titleParts.join(" - ").trim() || item.title,
+                source,
+                url: item.link,
+                pubTs,
+                pubDate: pubTs ? new Date(pubTs).toLocaleDateString() : ""
+              };
+            })
+            .filter((item) => item.pubTs > 0 && item.pubTs >= cutoffMs)
+            .sort((a, b) => b.pubTs - a.pubTs)
+            .slice(0, 6);
         }
       })
       .catch(() => {})
@@ -505,7 +524,7 @@ export async function fetchPlayerDeepIntel(player, season) {
 
   await Promise.all(tasks);
 
-  const result = { liveAdv, arsenal, news, fetchedAt: new Date().toISOString() };
+  const result = { liveAdv, arsenal, news, fetchedAt: new Date().toISOString(), cachedAt: Date.now() };
   DEEP_INTEL_CACHE.set(cacheKey, result);
   return result;
 }

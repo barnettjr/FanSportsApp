@@ -1,5 +1,5 @@
 /**
- * RosterIQ Core Engine (v2.4.0 • 2026-12-24)
+ * RosterIQ Core Engine (v2.4.1 • 2026-12-24)
  * ---------------------------------------------------------------------------
  * - Multi-source live MLB Stats API loader (current + prior season + fielding + sabermetrics)
  * - 2027 Multi-Year Projections & Top 56 MLB Prospects Pool
@@ -11,9 +11,9 @@
 import {
   computePlayerGrades,
   getProspectScoutReport
-} from "./analytics.js?v=2.4.0";
+} from "./analytics.js?v=2.4.1";
 
-const APP_VERSION = "2.4.0";
+const APP_VERSION = "2.4.1";
 const APP_BUILD_DATE = "2026-12-24";
 
 const _n="https://statsapi.mlb.com/api/v1",

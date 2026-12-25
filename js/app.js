@@ -1,5 +1,5 @@
 /**
- * RosterIQ Application & UI Views (v2.4.0 • 2026-12-24)
+ * RosterIQ Application & UI Views (v2.4.1 • 2026-12-24)
  * ---------------------------------------------------------------------------
  * - AppProvider context with newest-wins Auto-Sync (load, focus, edits/notes, pagehide)
  * - Responsive desktop sidebar & touch-friendly mobile navigation shell
@@ -50,7 +50,7 @@ import {
   Yv,
   Dn,
   Vv
-} from "./vendor.js?v=2.4.0";
+} from "./vendor.js?v=2.4.1";
 
 import {
   APP_VERSION,
@@ -116,7 +116,7 @@ import {
   Yp,
   Gp,
   kp
-} from "./engine.js?v=2.4.0";
+} from "./engine.js?v=2.4.1";
 
 import {
   gradeMetric,
@@ -124,7 +124,7 @@ import {
   getProspectScoutReport,
   fetchPlayerDeepIntel,
   getResearchLinks
-} from "./analytics.js?v=2.4.0";
+} from "./analytics.js?v=2.4.1";
 
 const sy=L.createContext(null);
 function Vp({children:o}) {
@@ -1321,7 +1321,7 @@ function Xv() {
           s.jsxs("div", {
             style:{display:"flex",alignItems:"center",justifyContent:"space-between",gap:"0.5rem",flexWrap:"wrap"}, children:[
             s.jsx("h2", {style:{fontSize:"0.92rem"},children:"Expert News, Recommendations & Research Feeds"}),
-            intelBusy&&s.jsx("span", {className:"kpi-sub",children:"Pulling latest feeds…"})]
+            intelBusy?s.jsx("span", {className:"kpi-sub",children:"Pulling latest feeds…"}):s.jsx("span", {className:"badge badge-neutral",children:"Last 60 days • Newest first"})]
           }),
           s.jsx("div", {
             className:"filter-row", children:researchLinks.map(lk=>s.jsxs("a", {
@@ -1329,7 +1329,7 @@ function Xv() {
             }, lk.label))
           }),
           !intelBusy&&(!deepIntel?.news||deepIntel.news.length===0)?s.jsx("p", {
-            className:"card-subtitle", children:"No recent RSS headlines returned right now — use the 1-click FanGraphs, Baseball Savant, RotoBaller, or Pitcher List links above for full expert breakdowns."
+            className:"card-subtitle", children:"No articles from the past 2 months — use the 1-click FanGraphs, Baseball Savant, RotoBaller, or Pitcher List links above for full expert breakdowns."
           }):s.jsx("div", {
             style:{display:"flex",flexDirection:"column",gap:"0.4rem"}, children:(deepIntel?.news??[]).map((item, idx)=>s.jsxs("a", {
               className:"news-feed-item", href:item.url, target:"_blank", rel:"noreferrer", children:[
