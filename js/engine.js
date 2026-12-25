@@ -1,14 +1,19 @@
 /**
- * RosterIQ Core Engine (v2.3.1 • 2026-12-24)
+ * RosterIQ Core Engine (v2.4.0 • 2026-12-24)
  * ---------------------------------------------------------------------------
- * - Multi-source live MLB Stats API loader (current + prior season + fielding)
+ * - Multi-source live MLB Stats API loader (current + prior season + fielding + sabermetrics)
  * - 2027 Multi-Year Projections & Top 56 MLB Prospects Pool
- * - 2027 Expert Consensus Rankings (ECR), Position Scarcity & Dynasty Values
+ * - 2027 Expert Consensus Rankings (ECR), Position Scarcity, Expected Performance & Dynasty Values
  * - Keeper Core Analysis, Free Agent Advisor & 4-Pillar Trade Analyzer
  * - Newest-Wins Persistent-Token Google Drive Auto-Sync & Local Storage
  */
 
-const APP_VERSION = "2.3.1";
+import {
+  computePlayerGrades,
+  getProspectScoutReport
+} from "./analytics.js?v=2.4.0";
+
+const APP_VERSION = "2.4.0";
 const APP_BUILD_DATE = "2026-12-24";
 
 const _n="https://statsapi.mlb.com/api/v1",
@@ -113,9 +118,29 @@ async function xp(o) {
   for(const d of S.teams??[])T.set(d.id, {abbr:d.abbreviation,name:d.name});
   const B=async d=> {
     const pd=d-1;
-    const[h, p, w, fl, ph, pp]=await Promise.all([fetch(`${_n}/stats?stats=season&group=hitting&season=${d}&playerPool=ALL&limit=2000`), fetch(`${_n}/stats?stats=season&group=pitching&season=${d}&playerPool=ALL&limit=2000`), fetch(`${_n}/sports/1/players?season=${d}`), fetch(`${_n}/stats?stats=season&group=fielding&season=${d}&playerPool=ALL&limit=4000`), fetch(`${_n}/stats?stats=season&group=hitting&season=${pd}&playerPool=ALL&limit=2000`).catch(()=>({ok:!1})), fetch(`${_n}/stats?stats=season&group=pitching&season=${pd}&playerPool=ALL&limit=2000`).catch(()=>({ok:!1}))]), [H, U, j, FL, PH, PP]=await Promise.all([h.ok?h.json():{stats:[]}, p.ok?p.json():{stats:[]}, w.ok?w.json():{people:[]}, fl.ok?fl.json():{stats:[]}, ph.ok?ph.json():{stats:[]}, pp.ok?pp.json():{stats:[]}]), O=H?.stats?.[0]?.splits??[], J=U?.stats?.[0]?.splits??[], $=j?.people??[], FS=FL?.stats?.[0]?.splits??[], PO=PH?.stats?.[0]?.splits??[], PJ=PP?.stats?.[0]?.splits??[];
+    const[h, p, w, fl, ph, pp, sh, sp]=await Promise.all([
+      fetch(`${_n}/stats?stats=season&group=hitting&season=${d}&playerPool=ALL&limit=2000`),
+      fetch(`${_n}/stats?stats=season&group=pitching&season=${d}&playerPool=ALL&limit=2000`),
+      fetch(`${_n}/sports/1/players?season=${d}`),
+      fetch(`${_n}/stats?stats=season&group=fielding&season=${d}&playerPool=ALL&limit=4000`),
+      fetch(`${_n}/stats?stats=season&group=hitting&season=${pd}&playerPool=ALL&limit=2000`).catch(()=>({ok:!1})),
+      fetch(`${_n}/stats?stats=season&group=pitching&season=${pd}&playerPool=ALL&limit=2000`).catch(()=>({ok:!1})),
+      fetch(`${_n}/stats?stats=sabermetrics&group=hitting&season=${d}&playerPool=ALL&limit=2000`).catch(()=>({ok:!1})),
+      fetch(`${_n}/stats?stats=sabermetrics&group=pitching&season=${d}&playerPool=ALL&limit=2000`).catch(()=>({ok:!1}))
+    ]);
+    const[H, U, j, FL, PH, PP, SH, SP]=await Promise.all([
+      h.ok?h.json():{stats:[]},
+      p.ok?p.json():{stats:[]},
+      w.ok?w.json():{people:[]},
+      fl.ok?fl.json():{stats:[]},
+      ph.ok?ph.json():{stats:[]},
+      pp.ok?pp.json():{stats:[]},
+      sh.ok?sh.json():{stats:[]},
+      sp.ok?sp.json():{stats:[]}
+    ]);
+    const O=H?.stats?.[0]?.splits??[], J=U?.stats?.[0]?.splits??[], $=j?.people??[], FS=FL?.stats?.[0]?.splits??[], PO=PH?.stats?.[0]?.splits??[], PJ=PP?.stats?.[0]?.splits??[], SO=SH?.stats?.[0]?.splits??[], SJ=SP?.stats?.[0]?.splits??[];
     return {
-      hitSplits:O, pitchSplits:J, directory:$, fieldSplits:FS, prevHitSplits:PO, prevPitchSplits:PJ, prevSeason:pd
+      hitSplits:O, pitchSplits:J, directory:$, fieldSplits:FS, prevHitSplits:PO, prevPitchSplits:PJ, saberHitSplits:SO, saberPitchSplits:SJ, prevSeason:pd
     }
   };
   let A=await B(f);
@@ -224,7 +249,28 @@ async function xp(o) {
       ...(pl.prevVolume||{pa:0,ab:0,ip:0,gs:0,gp:0}), ip:Number(ip.toFixed(1)), gs, gp
     }
   }
-  const sources=[`MLB ${f} Stats`, A.prevHitSplits?.length?`MLB ${A.prevSeason} Multi-Yr`:null, A.fieldSplits?.length?"MLB Fielding (Yahoo Pos)":null, "2027 ECR Consensus", "Prospects Pipeline"].filter(Boolean);
+  for(const d of A.saberHitSplits??[]) {
+    const h=d.player?.id, pl=h?_.get(h):null;
+    if(!pl||!d.stat)continue;
+    pl.liveSabermetrics= {
+      ...(pl.liveSabermetrics||{}),
+      fromMlb:!0,
+      ...(d.stat.woba?{woba:Number(d.stat.woba)}:{}),
+      ...(d.stat.wRcPlus?{wrcPlus:Math.round(Number(d.stat.wRcPlus))}:{}),
+      ...(d.stat.iso?{iso:Number(d.stat.iso)}:{})
+    };
+  }
+  for(const d of A.saberPitchSplits??[]) {
+    const h=d.player?.id, pl=h?_.get(h):null;
+    if(!pl||!d.stat)continue;
+    pl.liveSabermetrics= {
+      ...(pl.liveSabermetrics||{}),
+      fromMlb:!0,
+      ...(d.stat.fip?{fip:Number(d.stat.fip)}:{})
+    };
+  }
+  const hasSaber=(A.saberHitSplits?.length||0)+(A.saberPitchSplits?.length||0)>0;
+  const sources=[`MLB ${f} Stats`, hasSaber?"MLB Live Sabermetrics":"Statcast Expected Model", A.prevHitSplits?.length?`MLB ${A.prevSeason} Multi-Yr`:null, A.fieldSplits?.length?"MLB Fielding (Yahoo Pos)":null, "2027 ECR Consensus", "Prospects Pipeline"].filter(Boolean);
   return {
     season:f, fetchedAt:new Date().toISOString(), sources, players:g
   }
@@ -377,9 +423,10 @@ function zp(o, y) {
   return A.forEach((g, d)=> {
     const rawP=Math.round(Bi(54+g.normZ*7.2, 10, 99));
     const plObj=o.find(x=>x.id===g.id);
-    const h=plObj?.ecrScore?Math.round(Bi(rawP*.52+plObj.ecrScore*.33+(plObj.scarcityBonus||0)*1.1+(plObj.dynastyScore||50)*.12, 10, 99)):rawP;
+    const expSc=plObj?.grades?.expectedScore??rawP;
+    const h=plObj?.ecrScore?Math.round(Bi(rawP*.44+plObj.ecrScore*.30+expSc*.14+(plObj.dynastyScore||50)*.12+(plObj.scarcityBonus||0)*1.05, 10, 99)):rawP;
     _.set(g.id, {
-      playerId:g.id, compositeScore:h, projOnlyScore:rawP, totalZ:g.totalZ, categoryZ:g.categoryZ, tier:h>=86?"Elite":h>=73?"Core":h>=58?"Solid":h>=42?"Depth":"Stream", impliedRank:d+1, isHot:g.isHot
+      playerId:g.id, compositeScore:h, projOnlyScore:rawP, expectedScore:expSc, totalZ:g.totalZ, categoryZ:g.categoryZ, tier:h>=86?"Elite":h>=73?"Core":h>=58?"Solid":h>=42?"Depth":"Stream", impliedRank:d+1, isHot:g.isHot
     })
   }), _
 }
@@ -851,12 +898,20 @@ function enrichMlbWithProspectsAndDynasty(rawPlayers, enabledCats, statMode, yah
     p.scarcityLabel=sc.label;
     const projSc=projEvals.get(p.id)?.compositeScore??25;
     p.projScore=projSc;
-    p.overallValue=Math.round(Bi(projSc*.45+p.ecrScore*.35+(p.dynastyScore||30)*.15+sc.bonus*1.15, 10, 99));
+    p.grades=computePlayerGrades(p, projEvals.get(p.id), p.liveSabermetrics);
+    p.advMetrics=p.grades.adv;
+    p.scoutReport=getProspectScoutReport(p);
+    p.overallValue=Math.round(Bi(projSc*.40+p.ecrScore*.30+(p.grades?.expectedScore??projSc)*.16+(p.dynastyScore||30)*.14+sc.bonus*1.1, 10, 99));
     p.adpRank=i+1;
     p.adp=Number(Math.max(1, i+1+((p.id%7)-3)*.2).toFixed(1));
   });
   if(statMode==="proj2027") {
-    return list.map(p=>({...p,stats:p.proj2027.stats,volume:p.proj2027.volume}));
+    return list.map(p=> {
+      const next={...p,stats:p.proj2027.stats,volume:p.proj2027.volume};
+      next.grades=computePlayerGrades(next, projEvals.get(p.id), p.liveSabermetrics);
+      next.advMetrics=next.grades.adv;
+      return next;
+    });
   }
   return list;
 }
@@ -1115,6 +1170,7 @@ function Ph(o, y, f, r, S, T, B, A, _, g) {
   const ecrGive=Math.round(sumBy(w, pl=>pl.ecrScore??50)), ecrRec=Math.round(sumBy(H, pl=>pl.ecrScore??50));
   const scarGive=Number(sumBy(w, pl=>pl.scarcityBonus??0).toFixed(1)), scarRec=Number(sumBy(H, pl=>pl.scarcityBonus??0).toFixed(1));
   const dynGive=Math.round(sumBy(w, pl=>pl.dynastyScore??50)), dynRec=Math.round(sumBy(H, pl=>pl.dynastyScore??50));
+  const expGive=Math.round(sumBy(w, pl=>pl.grades?.expectedScore??50)), expRec=Math.round(sumBy(H, pl=>pl.grades?.expectedScore??50));
   const posNeedHits=H.filter(pl=>pl.positions.some(ps=>openPosSet.has(ps))).length-w.filter(pl=>pl.positions.some(ps=>openPosSet.has(ps))).length;
   const U=w.reduce((P, je)=>P+(A.get(je.id)?.compositeScore??50), 0), j=H.reduce((P, je)=>P+(A.get(je.id)?.compositeScore??50), 0), O=w.length>H.length&&H.length===1?6:H.length>w.length&&w.length===1?-6:0, needsAdj=Math.round(posNeedHits*3.5), J=Math.round(U+Lh(g?.givePickRound)), $=Math.round(j+Lh(g?.receivePickRound)+O+needsAdj), k=$-J, ue=Math.max(10, Math.min(100, Math.round(100-Math.abs(k)/Math.max(40, (J+$)/2)*165)));
   let G="Fair Deal";
@@ -1128,8 +1184,9 @@ function Ph(o, y, f, r, S, T, B, A, _, g) {
   v.length>0&&re.push(`Directly upgrades your team weaknesses in ${v.join(", ")}.`), Z.length>0&&re.push(`Strong acceptance appeal: boosts ${f.name}'s weak spots in ${Z.join(", ")}.`), Q>=2?re.push(`Keeper win: adds +${Q} keeper surplus value.`):Q<=-2&&re.push(`Keeper caution: gives away ${Math.abs(Q)} keeper surplus value.`), w.length>H.length&&H.length>0&&re.push("Consolidates roster spots so you can scoop a top free agent.");
   const ce=[...w.map(P=>P.name), ...g?.givePickRound?[`Rd ${g.givePickRound} Pick`]:[]].join(" + "), ae=[...H.map(P=>P.name), ...g?.receivePickRound?[`Rd ${g.receivePickRound} Pick`]:[]].join(" + "), Ee=`Hey ${f.manager||f.name} — looks like your squad could use a boost in ${Z.length>0?Z.join("/"):"category balance"}. Would you consider ${ce||"my side"} for ${ae||"your side"}? Helps both of us where we're thin.`;
   const breakdown= {
-    projDelta:projRec-projGive, ecrDelta:ecrRec-ecrGive, scarcityDelta:Number((scarRec-scarGive).toFixed(1)), dynastyDelta:dynRec-dynGive, posNeedHits, needsHits:v.length
+    projDelta:projRec-projGive, ecrDelta:ecrRec-ecrGive, scarcityDelta:Number((scarRec-scarGive).toFixed(1)), dynastyDelta:dynRec-dynGive, expectedDelta:expRec-expGive, posNeedHits, needsHits:v.length
   };
+  Math.abs(breakdown.expectedDelta)>=6&&re.push(breakdown.expectedDelta>0?`Expected performance win (+${breakdown.expectedDelta} xStats/Statcast edge — strong buy-low upside).`:`Expected performance caution (${breakdown.expectedDelta} xStats/Statcast edge — watch for regression).`);
   Math.abs(breakdown.scarcityDelta)>=2&&re.push(breakdown.scarcityDelta>0?`Position scarcity win (+${breakdown.scarcityDelta}): acquiring scarcer positional eligibility.`:`Position scarcity cost (${breakdown.scarcityDelta}): giving up scarcer positions.`);
   Math.abs(breakdown.ecrDelta)>=6&&re.push(breakdown.ecrDelta>0?`ECR consensus edge (+${breakdown.ecrDelta} ECR value).`:`ECR consensus caution (${breakdown.ecrDelta} ECR value).`);
   posNeedHits>0&&re.push(`Fills ${posNeedHits} open post-keeper roster position${posNeedHits>1?"s":""}.`);

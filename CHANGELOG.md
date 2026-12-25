@@ -1,5 +1,16 @@
 # RosterIQ Changelog
 
+## v2.4.0 — 2026-12-24
+- **5-Tier Color-Graded Scale for ALL Metrics:** Every standard hitting/pitching stat, advanced Statcast/sabermetric stat, pitch grade, and scouting tool is color-coded across a 5-tier scale (**Elite → Good → Avg → Below → Poor**) with percentile bars on Player Cards and colored stat values across Rosters, Free Agents, and the All-MLB Leaderboard.
+- **Advanced Metrics & Statcast Profile:** Added **wOBA, xwOBA, wRC+, Hard-Hit%, Barrel%, Contact%, Avg EV, ISO, BB%, K%** for hitters and **FIP, xERA, K%, BB%, Whiff%, GB%, Stuff+** for pitchers — pulling live `statsapi.mlb.com` sabermetrics & `seasonAdvanced` data blended with Statcast-calibrated expected models.
+- **Current vs. Expected & Floor-to-Ceiling Player Grades:** Every player is now rated with **Current Performance (`A+`–`F`) vs. Expected Performance (`A+`–`F`)**, automatic **Buy Low / Sell High / Earned** signals with plain-English explanations, and a visual **Floor → Ceiling** range bar (`A+`–`F` and `20–80` scouting scale). Expected performance is blended directly into player valuations, Free Agent sorting, Trade Lab analysis, Dynasty Rankings, and the All-MLB Leaderboard.
+- **Pitcher Pitch Arsenal Breakdown:** Live MLB `pitchArsenal` integration showing every pitcher's pitch types, usage % bars, average velocity, Whiff% / BAA, and color-graded **20–80 Pitch Grades** (with estimated fallback when MLB hasn't published pitch-level splits yet).
+- **FanGraphs-Style 20–80 Prospect Scouting Reports:** Top prospects now include 20–80 tool grades (`Hit`, `Raw Power`, `Game Power`, `Run/Speed`, `Field` or `Fastball`, `Breaking`, `Offspeed`, `Command`), `FV`, `Risk`, `ETA`, and scouting summaries.
+- **Expert Player News, Recommendations & Research Feeds:** Added live multi-source fantasy news & recommendation headlines (FanGraphs, Rotoworld, RotoBaller, Statcast, MLB news via RSS) inside every Player Card alongside 1-click links to FanGraphs, Baseball Savant, RotoBaller, Pitcher List, and MLB.com.
+
+## v2.3.1 — 2026-12-24
+- **Clean Roster Copy Format:** Simplified the **Copy Roster** output to `- Player Name (POS, TEAM)` grouped cleanly by Hitters and Pitchers with no extra ranks or stats.
+
 ## v2.3.0 — 2026-12-24
 - **All-MLB Player Leaderboard Tab:** New dedicated **Leaderboard** view showing all 1,600+ MLB players & prospects (including taken/rostered and kept players), with pool/position/stat filters and full click-to-sort on every column.
 - **Click-to-Sort Columns Across Tables:** Clicking any column header in Rosters, Leaderboard, Dynasty Rankings, Keeper Board, and League Keepers toggles ascending/descending sort with active `▲`/`▼` indicators.
