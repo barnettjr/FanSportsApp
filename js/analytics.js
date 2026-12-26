@@ -1,5 +1,5 @@
 /**
- * RosterIQ Advanced Analytics, Stat Grading, Scouting & Expert Feeds (v2.8.1)
+ * RosterIQ Advanced Analytics, Stat Grading, Scouting & Expert Feeds (v2.9.0)
  * ---------------------------------------------------------------------------
  * - 5-tier color grading scale (Elite / Good / Avg / Below / Poor) for ALL metrics
  * - Advanced metrics: wOBA, xwOBA, Hard-Hit%, Barrel%, Contact%, K%, BB%, wRC+, ISO,
@@ -459,6 +459,17 @@ async function fetchGoogleNewsItems(queryStr) {
  * - Official MLB Pitch Arsenal (pitch types, usage %, velocity, pitch grades)
  * - Live Expert News & Recommendations Feed (strictly <= 60 days old, sorted newest-first)
  */
+const TWO_WAY_PITCHER_ID_OFFSET = 10000000;
+function resolveMlbId(player) {
+  if (!player) return 0;
+  if (player.mlbId !== undefined && player.mlbId !== null) return Number(player.mlbId);
+  const n = Number(player.id);
+  return n >= TWO_WAY_PITCHER_ID_OFFSET ? n - TWO_WAY_PITCHER_ID_OFFSET : n;
+}
+function cleanPlayerSearchName(name) {
+  return String(name || "").replace(/\s*\((?:Batter|Pitcher)\)\s*$/i, "").trim();
+}
+
 export async function fetchPlayerDeepIntel(player, season) {
   if (!player) return null;
   const cacheKey = `${player.id}-${season || 2026}`;
@@ -467,7 +478,8 @@ export async function fetchPlayerDeepIntel(player, season) {
 
   const yr = season || new Date().getFullYear();
   const isPit = player.isPitcher && !player.isHitter;
-  const isMiLbOnly = player.id >= 900000;
+  const mlbId = resolveMlbId(player);
+  const isMiLbOnly = mlbId >= 900000;
 
   let liveAdv = null;
   let arsenal = player.isPitcher ? buildEstimatedPitchArsenal(player) : null;
@@ -479,7 +491,7 @@ export async function fetchPlayerDeepIntel(player, season) {
   if (!isMiLbOnly) {
     const grp = isPit ? "pitching" : "hitting";
     tasks.push(
-      fetch(`${MLB_API}/people/${player.id}/stats?stats=sabermetrics,seasonAdvanced&group=${grp}&season=${yr}`)
+      fetch(`${MLB_API}/people/${mlbId}/stats?stats=sabermetrics,seasonAdvanced&group=${grp}&season=${yr}`)
         .then((r) => (r.ok ? r.json() : null))
         .then((data) => {
           const statsArr = data?.stats || [];
@@ -505,7 +517,7 @@ export async function fetchPlayerDeepIntel(player, season) {
 
     if (player.isPitcher) {
       tasks.push(
-        fetch(`${MLB_API}/people/${player.id}/stats?stats=pitchArsenal&group=pitching&season=${yr}`)
+        fetch(`${MLB_API}/people/${mlbId}/stats?stats=pitchArsenal&group=pitching&season=${yr}`)
           .then((r) => (r.ok ? r.json() : null))
           .then((data) => {
             const splits = data?.stats?.[0]?.splits || [];
@@ -546,7 +558,7 @@ export async function fetchPlayerDeepIntel(player, season) {
   }
 
   // 2. Live Expert News & Recommendations Feed (team-disambiguated, fallback proxy, strictly <= 60 days, newest-first)
-  const cleanName = stripAccents(player.name);
+  const cleanName = stripAccents(cleanPlayerSearchName(player.name));
   const teamNick = MLB_TEAM_NICKNAMES[String(player.proTeam || "").toUpperCase()] || "";
   const cutoffMs = Date.now() - MAX_NEWS_AGE_MS;
   const cutoffIso = new Date(cutoffMs).toISOString().slice(0, 10);
@@ -586,7 +598,7 @@ export async function fetchPlayerDeepIntel(player, season) {
       // Also merge exact-playerId MLB Transactions from last 60 days (immune to homonyms & RSS rate limits)
       if (!isMiLbOnly) {
         try {
-          const txRes = await fetch(`${MLB_API}/transactions?playerId=${player.id}&startDate=${cutoffIso}&endDate=${todayIso}`);
+          const txRes = await fetch(`${MLB_API}/transactions?playerId=${mlbId}&startDate=${cutoffIso}&endDate=${todayIso}`);
           if (txRes.ok) {
             const txJson = await txRes.json().catch(() => null);
             for (const tx of txJson?.transactions ?? []) {
@@ -596,7 +608,7 @@ export async function fetchPlayerDeepIntel(player, season) {
                 collected.push({
                   title: String(tx.description).trim(),
                   source: "MLB Official Wire",
-                  url: `https://www.mlb.com/player/${player.id}`,
+                  url: `https://www.mlb.com/player/${mlbId}`,
                   pubTs,
                   pubDate: new Date(pubTs).toLocaleDateString()
                 });
@@ -626,7 +638,8 @@ export async function fetchPlayerDeepIntel(player, season) {
 }
 
 export function getResearchLinks(player) {
-  const q = encodeURIComponent(player.name);
+  const q = encodeURIComponent(cleanPlayerSearchName(player.name));
+  const mlbId = resolveMlbId(player);
   const links = [
     { label: "FanGraphs", url: `https://www.fangraphs.com/search?q=${q}` },
     { label: "Baseball Savant", url: `https://baseballsavant.mlb.com/search?q=${q}` },
@@ -635,8 +648,8 @@ export function getResearchLinks(player) {
   if (player.isPitcher) {
     links.push({ label: "Pitcher List", url: `https://pitcherlist.com/?s=${q}` });
   }
-  if (player.id < 900000) {
-    links.push({ label: "MLB.com", url: `https://www.mlb.com/player/${player.id}` });
+  if (mlbId < 900000) {
+    links.push({ label: "MLB.com", url: `https://www.mlb.com/player/${mlbId}` });
   }
   return links;
 }

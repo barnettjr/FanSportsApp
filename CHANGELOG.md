@@ -1,5 +1,11 @@
 # RosterIQ Changelog
 
+## v2.9.0 — 2026-12-26
+- **Two-Way Player Split (e.g., Shohei Ohtani Batter & Pitcher):**
+  - Automatically splits two-way MLB players (such as **Shohei Ohtani** and any player with `TWP` status or qualifying MLB hitting & pitching volume) into two independent fantasy players — **`Shohei Ohtani (Batter)`** (`Util`) and **`Shohei Ohtani (Pitcher)`** (`SP`) — matching Yahoo Fantasy Baseball and standard fantasy leagues.
+  - Each half carries its own isolated stats, 2027 projections, ECR/ADP, Dynasty rank, 5-tier Statcast grades, Pitch Arsenal (Pitcher half), Year-by-Year MLB History (hitting vs pitching), and independent team ownership / keeper slots (Hitting Keepers vs Pitching Keepers).
+  - Existing saved references to Ohtani remain backward-compatible with **`Shohei Ohtani (Batter)`**, while CSV/paste/OCR roster imports and Yahoo position imports smartly match `(Batter)` vs `(Pitcher)` using name suffixes or position/slot hints (`Util`/`DH` vs `SP`/`RP`/`P`).
+
 ## v2.8.1 — 2026-12-26
 - **Keeper-vs-Keeper Category Rankings:** Combined 2027 Projected Keeper Stats cards (in Keeper Planner and Draft Planner) now rank each category strictly against the **kept players** on other league teams (ignoring unkept roster players and 0-keeper teams), displaying a color-coded `#Rank/Total` pill right on each stat card and calibrating Strong / Balanced / Need status and strength bars relative to the keeper field.
 

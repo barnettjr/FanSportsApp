@@ -1,5 +1,5 @@
 /**
- * RosterIQ Application & UI Views (v2.8.1 • 2026-12-26)
+ * RosterIQ Application & UI Views (v2.9.0 • 2026-12-26)
  * ---------------------------------------------------------------------------
  * - AppProvider context with newest-wins Auto-Sync (load, focus, edits/notes, pagehide)
  * - Responsive desktop sidebar & touch-friendly mobile navigation shell
@@ -50,11 +50,12 @@ import {
   Yv,
   Dn,
   Vv
-} from "./vendor.js?v=2.8.1";
+} from "./vendor.js?v=2.9.0";
 
 import {
   APP_VERSION,
   APP_BUILD_DATE,
+  getMlbPlayerId,
   _n,
   eo,
   bp,
@@ -123,7 +124,7 @@ import {
   Yp,
   Gp,
   kp
-} from "./engine.js?v=2.8.1";
+} from "./engine.js?v=2.9.0";
 
 import {
   gradeMetric,
@@ -131,7 +132,7 @@ import {
   getProspectScoutReport,
   fetchPlayerDeepIntel,
   getResearchLinks
-} from "./analytics.js?v=2.8.1";
+} from "./analytics.js?v=2.9.0";
 
 const sy=L.createContext(null);
 function Vp({children:o}) {
@@ -1059,7 +1060,8 @@ function extractIlType(desc) {
 async function fetchPlayerHistoryAndInjuries(player) {
   if(!player)return null;
   if(PLAYER_HISTORY_CACHE.has(player.id))return PLAYER_HISTORY_CACHE.get(player.id);
-  if(player.id>=900000) {
+  const mlbId=getMlbPlayerId(player);
+  if(mlbId>=900000) {
     const res= {
       seasons:[], injuries:[], risk: {
         level:"Low", ilCount:0, totalMissed:0, sixtyDayCount:0, note:"Minor League Prospect — no MLB IL history yet."
@@ -1072,7 +1074,7 @@ async function fetchPlayerHistoryAndInjuries(player) {
   const startDt=`${curYr-4}-01-01`, endDt=`${curYr}-12-31`;
   const isPit=player.isPitcher&&!player.isHitter;
   const[pRes, tRes]=await Promise.all([
-  fetch(`${_n}/people/${player.id}?hydrate=stats(group=[hitting,pitching],type=[yearByYear])`).catch(()=>({ok:!1})), fetch(`${_n}/transactions?playerId=${player.id}&startDate=${startDt}&endDate=${endDt}`).catch(()=>({ok:!1}))]);
+  fetch(`${_n}/people/${mlbId}?hydrate=stats(group=[hitting,pitching],type=[yearByYear])`).catch(()=>({ok:!1})), fetch(`${_n}/transactions?playerId=${mlbId}&startDate=${startDt}&endDate=${endDt}`).catch(()=>({ok:!1}))]);
   const pJson=pRes.ok?await pRes.json().catch(()=>({})):{};
   const tJson=tRes.ok?await tRes.json().catch(()=>({})):{};
   // Parse year-by-year MLB stats (dedupe multi-team seasons by preferring combined row without team.id)
@@ -1746,7 +1748,7 @@ function Xv() {
               style:{fontSize:"0.92rem"}, children:"Historical MLB Stats (Year-by-Year)"
             }), histBusy&&s.jsx("span", {className:"kpi-sub",children:"Loading…"})]
           }), !histBusy&&(!hist||hist.seasons.length===0)?s.jsx("p", {
-            className:"card-subtitle", children:f.id>=900000?"Minor League prospect — no MLB regular-season stats yet.":"No prior MLB season stats available."
+            className:"card-subtitle", children:getMlbPlayerId(f)>=900000?"Minor League prospect — no MLB regular-season stats yet.":"No prior MLB season stats available."
           }):
           s.jsx("div", {
             className:"table-wrapper", style:{maxBlockSize:240}, tabIndex:0, children:s.jsxs("table", {
@@ -1860,7 +1862,7 @@ function Xv() {
           type:"button", className:`btn btn-sm ${J?"btn-primary":"btn-secondary"}`, onClick:()=>g(f.id), children:[s.jsx(yu, {size:14}), J?"Watchlisted":"Watchlist"]
         }),
         s.jsxs("a", {
-          className:"btn btn-secondary btn-sm", href:`https://www.mlb.com/player/${f.id}`, target:"_blank", rel:"noreferrer", style:{textDecoration:"none"}, children:[s.jsx(oy, {size:14}), " MLB.com"]
+          className:"btn btn-secondary btn-sm", href:`https://www.mlb.com/player/${getMlbPlayerId(f)}`, target:"_blank", rel:"noreferrer", style:{textDecoration:"none"}, children:[s.jsx(oy, {size:14}), " MLB.com"]
         }),
         s.jsx("button", {
           type:"button", className:"btn btn-ghost btn-sm", onClick:()=>d.current?.close(), children:"Done"
@@ -2594,7 +2596,7 @@ function $v(o, y) {
   return w.forEach((U, j)=> {
     const O=Pr(U, S), J=(O[A]||"").trim();
     if(!J)return;
-    const $=_>=0&&(O[_]||"").trim()||void 0, k=g>=0&&(O[g]||"").trim()||void 0, ue=d>=0?(O[d]||"").replace(/[^0-9]/g, ""):"", G=h>=0?(O[h]||"").replace(/[^0-9.]/g, ""):"", z=p>=0?(O[p]||"").replace(/[^0-9]/g, ""):"", X=Ri(J, y);
+    const $=_>=0&&(O[_]||"").trim()||void 0, k=g>=0&&(O[g]||"").trim()||void 0, ue=d>=0?(O[d]||"").replace(/[^0-9]/g, ""):"", G=h>=0?(O[h]||"").replace(/[^0-9.]/g, ""):"", z=p>=0?(O[p]||"").replace(/[^0-9]/g, ""):"", X=Ri(J, y, k);
     H.push({
       id:`csv-${j}`, rawName:J, teamName:$, slot:k, draftRound:ue?Number(ue):void 0, auctionSalary:G?Number(G):void 0, yearsKept:z?Number(z):void 0, matchedPlayer:X?.player??null, confidence:X?.confidence??0, selected:!!X
     })
@@ -2632,9 +2634,10 @@ async function Fv(o, y, f) {
   }
 }
 const Wv=`Team,Player,Slot,Draft Round,Years Kept
-My Squad,Shohei Ohtani,Util,1,0
+My Squad,Shohei Ohtani (Batter),Util,1,0
 My Squad,Elly De La Cruz,SS,9,1
 My Squad,Paul Skenes,SP,13,1
+Rival Team,Shohei Ohtani (Pitcher),SP,2,0
 Rival Team,Aaron Judge,OF,1,0
 Rival Team,Tarik Skubal,SP,4,0`;
 function Pv() {
@@ -2983,7 +2986,8 @@ function Pv() {
           minBlockSize:140, fontFamily:"ui-monospace, SFMono-Regular, monospace", fontSize:"0.82rem"
         }, placeholder:`Paste CSV or player names here, e.g.:
 Team,Player,Slot,Draft Round,Years Kept
-My Team,Shohei Ohtani,Util,1,0
+My Team,Shohei Ohtani (Batter),Util,1,0
+My Team,Shohei Ohtani (Pitcher),SP,2,0
 My Team,Paul Skenes,SP,13,1`, value:be, onChange:R=>Le(R.target.value)
       }),
       s.jsxs("div", {
@@ -4430,7 +4434,7 @@ function parseYahooPositionsText(rawText, players) {
       posPart=t.slice(idx+1)
     }
     else continue;
-    const pl=byName.get(norm(namePart));
+    const pl=byName.get(norm(namePart))||Ri(namePart, players, posPart)?.player;
     if(!pl)continue;
     const toks=posPart.toUpperCase().split(/[^A-Z0-9]+/).filter(x=>valid.has(x)).map(x=>x==="LF"||x==="CF"||x==="RF"?"OF":x==="DH"||x==="UTIL"?"Util":x);
     const uniq=Array.from(new Set(toks));
