@@ -1,5 +1,5 @@
 /**
- * RosterIQ Advanced Analytics, Stat Grading, Scouting & Expert Feeds (v2.9.5)
+ * RosterIQ Advanced Analytics, Stat Grading, Scouting & Expert Feeds (v2.9.6)
  * ---------------------------------------------------------------------------
  * - 5-tier color grading scale (Elite / Good / Avg / Below / Poor) for ALL metrics
  * - Advanced metrics: wOBA, xwOBA, Hard-Hit%, Barrel%, Contact%, K%, BB%, wRC+, ISO,

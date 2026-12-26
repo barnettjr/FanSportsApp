@@ -22,6 +22,7 @@ globalThis.localStorage ??= { getItem: () => null, setItem: () => {}, removeItem
 const {
   parseFantasyProsEcrHtml,
   parseFantasyProsAdpHtml,
+  parseFantasyProsProjectionsHtml,
   parseFanGraphsProjections,
   fetchFantasyProsApiData
 } = await import("../js/engine.js");
@@ -72,44 +73,61 @@ async function fetchFanGraphs() {
 
 async function main() {
   const fpApiKey = (process.env.FANTASYPROS_API_KEY || "").trim();
-  console.log(fpApiKey
-    ? "Fetching latest FantasyPros Public API v2 (authenticated) + ADP + FanGraphs projections..."
-    : "Fetching latest live FantasyPros ECR, ADP, Dynasty & FanGraphs projections...");
+  console.log("Fetching FULL live FantasyPros ECR, ADP, Dynasty, Projections" + (fpApiKey ? " + FantasyPros API v2 (authenticated)" : "") + "...");
 
-  let apiRes = null;
-  if (fpApiKey) {
-    apiRes = await fetchFantasyProsApiData(fpApiKey);
+  // Always fetch ALL 5 full-board FantasyPros public pages (500-800+ players each, since free FP API caps each call to top 10!)
+  // AND run authenticated FantasyPros API v2 in parallel to enrich MLBAM IDs, Yahoo eligibility, and top-tier consensus metadata.
+  const [apiRes, ecrHtml, adpHtml, dynHtml, hitProjHtml, pitProjHtml] = await Promise.all([
+    fpApiKey ? fetchFantasyProsApiData(fpApiKey).catch(err => ({ ok: false, error: err.message })) : Promise.resolve(null),
+    fetchText("https://www.fantasypros.com/mlb/rankings/overall.php"),
+    fetchText("https://www.fantasypros.com/mlb/adp/overall.php"),
+    fetchText("https://www.fantasypros.com/mlb/rankings/dynasty-overall.php"),
+    fetchText("https://www.fantasypros.com/mlb/projections/hitters.php"),
+    fetchText("https://www.fantasypros.com/mlb/projections/pitchers.php")
+  ]);
+
+  if (apiRes) {
     if (apiRes.ok) {
       console.log(`FantasyPros API v2 (${apiRes.seasonUsed}) succeeded:`, apiRes.counts);
+      if (apiRes.diagnostics?.length) console.log("API diagnostics:", apiRes.diagnostics.join(" | "));
     } else {
       console.warn("FantasyPros API v2 warning:", apiRes.error);
     }
   }
 
-  const [ecrHtml, adpHtml, dynHtml, fg] = await Promise.all([
-    apiRes?.ok ? Promise.resolve(null) : fetchText("https://www.fantasypros.com/mlb/rankings/overall.php"),
-    fetchText("https://www.fantasypros.com/mlb/adp/overall.php"),
-    apiRes?.ok && Object.keys(apiRes.marketData?.dynastyEcr || {}).length > 0 ? Promise.resolve(null) : fetchText("https://www.fantasypros.com/mlb/rankings/dynasty-overall.php"),
-    fetchFanGraphs()
-  ]);
-
-  const ecr = apiRes?.ok ? apiRes.marketData.ecr : parseFantasyProsEcrHtml(ecrHtml);
+  const htmlEcr = parseFantasyProsEcrHtml(ecrHtml);
   const htmlAdp = parseFantasyProsAdpHtml(adpHtml);
-  const adp = Object.keys(htmlAdp).length > 0 ? htmlAdp : (apiRes?.marketData?.adp || {});
-  const dynastyEcr = apiRes?.ok && Object.keys(apiRes.marketData?.dynastyEcr || {}).length > 0
-    ? apiRes.marketData.dynastyEcr
-    : parseFantasyProsEcrHtml(dynHtml);
+  const htmlDyn = parseFantasyProsEcrHtml(dynHtml);
+  const htmlProj = parseFantasyProsProjectionsHtml(hitProjHtml, pitProjHtml);
+
+  // Merge full-board FantasyPros pages FIRST, then overlay authenticated FantasyPros API v2 fields on top!
+  const ecr = { ...htmlEcr, ...(apiRes?.ok ? apiRes.marketData.ecr : {}) };
+  const adp = { ...htmlAdp, ...(apiRes?.ok ? apiRes.marketData.adp : {}) };
+  const dynastyEcr = { ...htmlDyn, ...(apiRes?.ok ? apiRes.marketData.dynastyEcr : {}) };
+  const fpProjections = { ...htmlProj, ...(apiRes?.ok ? apiRes.marketData.fpProjections : {}) };
+  const fpYahooPos = apiRes?.ok ? (apiRes.marketData.fpYahooPos || {}) : {};
+
+  // Only attempt FanGraphs as optional secondary supplement if FP projections returned < 100 players
+  let fg = { system: null, data: {} };
+  if (Object.keys(fpProjections).length < 100) {
+    fg = await fetchFanGraphs();
+  }
   const fangraphs = fg?.data || {};
 
   const counts = {
-    ecr: Object.keys(ecr).length,
-    adp: Object.keys(adp).length,
-    dynastyEcr: Object.keys(dynastyEcr).length,
+    htmlEcr: Object.keys(htmlEcr).length,
+    htmlAdp: Object.keys(htmlAdp).length,
+    htmlDyn: Object.keys(htmlDyn).length,
+    htmlProj: Object.keys(htmlProj).length,
+    mergedEcr: Object.keys(ecr).filter(k => !k.startsWith("mlbam:")).length,
+    mergedAdp: Object.keys(adp).filter(k => !k.startsWith("mlbam:")).length,
+    mergedDyn: Object.keys(dynastyEcr).filter(k => !k.startsWith("mlbam:")).length,
+    mergedProj: Object.keys(fpProjections).length,
     fangraphs: Object.keys(fangraphs).length
   };
   console.log("Parsed counts:", counts);
 
-  if (counts.ecr === 0 && counts.adp === 0 && counts.dynastyEcr === 0 && counts.fangraphs === 0) {
+  if (counts.mergedEcr === 0 && counts.mergedAdp === 0 && counts.mergedDyn === 0 && counts.mergedProj === 0 && counts.fangraphs === 0) {
     console.error("No upstream market data could be retrieved; preserving any existing snapshot.");
     process.exit(1);
   }
@@ -123,13 +141,13 @@ async function main() {
   const payload = {
     fetchedAt: new Date().toISOString(),
     sourceMode: apiRes?.ok ? "fantasypros-api" : "github-action-daily",
-    seasonUsed: apiRes?.seasonUsed || prev.seasonUsed || null,
+    seasonUsed: apiRes?.seasonUsed || prev.seasonUsed || new Date().getFullYear() + (new Date().getMonth() >= 9 ? 1 : 0),
     fgSystem: fg?.system || prev.fgSystem || null,
-    ecr: counts.ecr > 0 ? ecr : (prev.ecr || {}),
-    adp: counts.adp > 0 ? adp : (prev.adp || {}),
-    dynastyEcr: counts.dynastyEcr > 0 ? dynastyEcr : (prev.dynastyEcr || {}),
-    fpYahooPos: apiRes?.ok && Object.keys(apiRes.marketData?.fpYahooPos || {}).length > 0 ? apiRes.marketData.fpYahooPos : (prev.fpYahooPos || {}),
-    fpProjections: apiRes?.ok && Object.keys(apiRes.marketData?.fpProjections || {}).length > 0 ? apiRes.marketData.fpProjections : (prev.fpProjections || {}),
+    ecr: counts.mergedEcr > 0 ? ecr : (prev.ecr || {}),
+    adp: counts.mergedAdp > 0 ? adp : (prev.adp || {}),
+    dynastyEcr: counts.mergedDyn > 0 ? dynastyEcr : (prev.dynastyEcr || {}),
+    fpYahooPos: Object.keys(fpYahooPos).length > 0 ? fpYahooPos : (prev.fpYahooPos || {}),
+    fpProjections: counts.mergedProj > 0 ? fpProjections : (prev.fpProjections || {}),
     fangraphs: counts.fangraphs > 0 ? fangraphs : (prev.fangraphs || {})
   };
 

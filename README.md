@@ -1,9 +1,9 @@
-# RosterIQ v2.9.5 — Personal MLB Keeper & Dynasty Command Center
+# RosterIQ v2.9.6 — Personal MLB Keeper & Dynasty Command Center
 
 A **\$0/month**, zero-build static web app built for **GitHub Pages**, Mac, and Phone ("Add to Home Screen").
 
 ## Project Structure
-- `index.html` — Clean HTML shell with version metadata (`v2.9.5`) and cache-busted asset links
+- `index.html` — Clean HTML shell with version metadata (`v2.9.6`) and cache-busted asset links
 - `styles.css` — Human-readable, touch-friendly mobile-first stylesheet (dark & light mode, 5-tier stat grading)
 - `js/analytics.js` — 5-tier stat grading, advanced metrics (wOBA/xwOBA/Hard-Hit%/Barrel%/Contact%/FIP/xERA/Whiff%/Stuff+), Current vs Expected & Floor-to-Ceiling grades, Pitch Arsenal, 20–80 Prospect Scouting & Expert News Feeds
 - `js/engine.js` — MLB multi-source loader (stats + fielding + sabermetrics), 2027 projections, prospects, ECR, position scarcity, dynasty values, trade engine & newest-wins Google Drive auto-sync

@@ -1,5 +1,5 @@
 /**
- * RosterIQ Core Engine (v2.9.5 • 2026-12-26)
+ * RosterIQ Core Engine (v2.9.6 • 2026-12-26)
  * ---------------------------------------------------------------------------
  * - Multi-source live MLB Stats API loader (current + prior season + fielding + sabermetrics)
  * - Live FantasyPros ECR, Consensus ADP, Dynasty ECR & FanGraphs Projections Loader
@@ -12,9 +12,9 @@
 import {
   computePlayerGrades,
   getProspectScoutReport
-} from "./analytics.js?v=2.9.5";
+} from "./analytics.js?v=2.9.6";
 
-const APP_VERSION = "2.9.5";
+const APP_VERSION = "2.9.6";
 const APP_BUILD_DATE = "2026-12-26";
 const TWO_WAY_PITCHER_ID_OFFSET = 10000000;
 const KNOWN_TWO_WAY_MLB_IDS = new Set([660271]);
@@ -1008,41 +1008,166 @@ async function fetchFantasyProsApiData(apiKey, seasonPref, proxyBase = "") {
     counts: { ecr: ecrCount, adp: adpCount, dynastyEcr: dynCount, projections: projCount }
   };
 }
+function cleanHtmlText(s) {
+  return String(s || "")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&nbsp;/g, " ")
+    .replace(/&amp;/g, "&")
+    .replace(/&#0?39;|&apos;/g, "'")
+    .replace(/&quot;/g, '"')
+    .replace(/\s+/g, " ")
+    .trim();
+}
+function extractTableBodyAndHeaders(html) {
+  if (!html || typeof html !== "string") return { headers: [], rows: [] };
+  const tableMatch = html.match(/<table[^>]*id=["']data["'][^>]*>([\s\S]*?)<\/table>/i)
+    || html.match(/<table[^>]*class=["'][^"']*table[^"']*["'][^>]*>([\s\S]*?)<\/table>/i)
+    || html.match(/<table[^>]*>([\s\S]*?)<\/table>/i);
+  const scope = tableMatch ? tableMatch[1] : html;
+  const theadMatch = scope.match(/<thead[^>]*>([\s\S]*?)<\/thead>/i);
+  let headers = [];
+  if (theadMatch) {
+    const headRows = Array.from(theadMatch[1].matchAll(/<tr[^>]*>([\s\S]*?)<\/tr>/gi));
+    const lastHeadRow = headRows[headRows.length - 1]?.[1] || "";
+    headers = Array.from(lastHeadRow.matchAll(/<t[hd][^>]*>([\s\S]*?)<\/t[hd]>/gi)).map(m => cleanHtmlText(m[1]).toUpperCase());
+  }
+  const tbodyMatch = scope.match(/<tbody[^>]*>([\s\S]*?)<\/tbody>/i);
+  const bodyHtml = tbodyMatch ? tbodyMatch[1] : scope;
+  const rows = Array.from(bodyHtml.matchAll(/<tr[^>]*>([\s\S]*?)<\/tr>/gi)).map(m => m[1]);
+  return { headers, rows };
+}
+function extractPlayerNameFromTd(tdHtml, fallbackText) {
+  const playerLink = tdHtml.match(/<a[^>]*href=["'][^"']*\/mlb\/players\/[^"']*["'][^>]*>([\s\S]*?)<\/a>/i)
+    || tdHtml.match(/<a[^>]*class=["'][^"']*player-name[^"']*["'][^>]*>([\s\S]*?)<\/a>/i)
+    || tdHtml.match(/<a[^>]*>([\s\S]*?)<\/a>/i);
+  const raw = playerLink ? cleanHtmlText(playerLink[1]) : cleanHtmlText(fallbackText);
+  return raw
+    .replace(/\s*\([A-Z]{2,3}(?:\s*[-–][^)]*)?\)\s*$/i, "")
+    .replace(/\s+[A-Z]{2,3}\s*$/i, "")
+    .trim();
+}
 function parseFantasyProsAdpHtml(html) {
   if (!html || typeof html !== "string") return {};
   const out = {};
-  const trRe = /<tr[^>]*>([\s\S]*?)<\/tr>/gi;
-  for (const m of html.matchAll(trRe)) {
-    const rowHtml = m[1];
-    if (!rowHtml.includes("player-name") && !rowHtml.includes("/mlb/players/")) continue;
-    const cells = Array.from(rowHtml.matchAll(/<td[^>]*>([\s\S]*?)<\/td>/gi)).map(c =>
-      c[1].replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&#039;/g, "'").replace(/\s+/g, " ").trim()
-    );
-    if (cells.length < 4) continue;
-    const rankNum = Number(cells[0]);
-    if (!Number.isFinite(rankNum) || rankNum <= 0) continue;
-    const rawTdMatches = Array.from(rowHtml.matchAll(/<td[^>]*>([\s\S]*?)<\/td>/gi));
-    const nameTdHtml = rawTdMatches[1]?.[1] || "";
-    const anchorMatch = nameTdHtml.match(/<a[^>]*>([\s\S]*?)<\/a>/i);
-    const rawAnchorName = anchorMatch
-      ? anchorMatch[1].replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&#039;/g, "'").replace(/\s+/g, " ").trim()
-      : (cells[1] || "");
-    const posCell = cells[2] || "";
-    const cleanName = rawAnchorName
-      .replace(/\s*\([A-Z]{2,3}(?:\s*[-–][^)]*)?\)\s*$/i, "")
-      .replace(/\s+[A-Z]{2,3}\s*$/i, "")
-      .trim();
-    const numericVals = cells.slice(3).map(v => Number(v.replace(/,/g, ""))).filter(n => Number.isFinite(n) && n > 0 && n < 2000);
-    const adpVal = numericVals.length > 0 ? numericVals[numericVals.length - 1] : rankNum;
-    if (!cleanName || !Number.isFinite(adpVal)) continue;
+  const { headers, rows } = extractTableBodyAndHeaders(html);
+  const hIdx = (names) => headers.findIndex(h => names.includes(h));
+  const rankIdx = hIdx(["RANK", "RK", "#"]);
+  const playerIdx = hIdx(["PLAYER", "PLAYER TEAM (POS)", "PLAYER (TEAM)"]);
+  const posIdx = hIdx(["POS", "POSITION"]);
+  const avgIdx = hIdx(["AVG", "AVG.", "ADP", "CONSENSUS"]);
+  for (const rowHtml of rows) {
+    const rawTds = Array.from(rowHtml.matchAll(/<td[^>]*>([\s\S]*?)<\/td>/gi)).map(c => c[1]);
+    if (rawTds.length < 3) continue;
+    const cells = rawTds.map(cleanHtmlText);
+    const pCol = playerIdx >= 0 ? playerIdx : rawTds.findIndex(td => /\/mlb\/players\/|player-name/i.test(td));
+    if (pCol < 0 || !rawTds[pCol]) continue;
+    const rCol = rankIdx >= 0 ? rankIdx : (pCol > 0 ? 0 : -1);
+    const rankNum = rCol >= 0 ? Number(cells[rCol].replace(/[^0-9.]/g, "")) : NaN;
+    const cleanName = extractPlayerNameFromTd(rawTds[pCol], cells[pCol]);
+    if (!cleanName || cleanName.length < 3) continue;
+    const posCell = posIdx >= 0 ? (cells[posIdx] || "") : cells[pCol];
+    let adpVal = avgIdx >= 0 && cells[avgIdx] ? Number(cells[avgIdx].replace(/,/g, "")) : NaN;
+    if (!Number.isFinite(adpVal) || adpVal <= 0 || adpVal >= 2000) {
+      const numericVals = cells.slice(pCol + 1).map(v => Number(v.replace(/,/g, ""))).filter(n => Number.isFinite(n) && n > 0 && n < 2000);
+      adpVal = numericVals.length > 0 ? numericVals[numericVals.length - 1] : rankNum;
+    }
+    if (!Number.isFinite(adpVal) || adpVal <= 0 || adpVal >= 2000) continue;
     let roleHint = null;
     if (/ohtani/i.test(cleanName) || /\((?:batter|pitcher)\)/i.test(cleanName)) {
-      if (/\(pitcher\)/i.test(cleanName) || /\b(SP|RP|P)\b/i.test(posCell)) roleHint = "pitcher";
+      if (/\(pitcher\)/i.test(cleanName) || (/\b(SP|RP|P)\b/i.test(posCell) && !/\b(DH|UTIL|OF)\b/i.test(posCell))) roleHint = "pitcher";
       else roleHint = "batter";
     }
     const key = normalizeMarketKey(cleanName, roleHint);
+    const effRank = Number.isFinite(rankNum) && rankNum > 0 ? Math.round(rankNum) : Math.round(adpVal);
     if (key && (!out[key] || adpVal < out[key].adp)) {
-      out[key] = { adp: Number(adpVal.toFixed(1)), adpRank: Math.round(rankNum) };
+      out[key] = { adp: Number(adpVal.toFixed(1)), adpRank: effRank };
+    }
+  }
+  return out;
+}
+function parseFantasyProsProjectionsHtml(hitHtml, pitHtml) {
+  const out = {};
+  const toNum = v => { const n = Number(String(v || "").replace(/,/g, "")); return Number.isFinite(n) ? n : 0; };
+  if (hitHtml) {
+    const { headers, rows } = extractTableBodyAndHeaders(hitHtml);
+    const idxOf = (alts) => headers.findIndex(h => alts.includes(h));
+    const iAb = idxOf(["AB"]), iR = idxOf(["R"]), iHr = idxOf(["HR"]), iRbi = idxOf(["RBI"]), iSb = idxOf(["SB"]);
+    const iAvg = idxOf(["AVG", "BA"]), iObp = idxOf(["OBP"]), iH = idxOf(["H"]), iBb = idxOf(["BB"]);
+    const iSlg = idxOf(["SLG"]), iOps = idxOf(["OPS"]), iPa = idxOf(["PA"]), iG = idxOf(["G", "GP"]);
+    if (iAb >= 0 && iHr >= 0) {
+      for (const rowHtml of rows) {
+        const rawTds = Array.from(rowHtml.matchAll(/<td[^>]*>([\s\S]*?)<\/td>/gi)).map(c => c[1]);
+        if (rawTds.length < 6) continue;
+        const cells = rawTds.map(cleanHtmlText);
+        const name = extractPlayerNameFromTd(rawTds[0], cells[0]);
+        const ab = Math.round(toNum(cells[iAb]));
+        if (!name || ab < 10) continue;
+        const bb = iBb >= 0 ? Math.round(toNum(cells[iBb])) : Math.round(ab * 0.09);
+        const pa = iPa >= 0 && toNum(cells[iPa]) > 0 ? Math.round(toNum(cells[iPa])) : Math.round(ab + bb + ab * 0.015);
+        const avg = iAvg >= 0 ? toNum(cells[iAvg]) : (iH >= 0 ? toNum(cells[iH]) / Math.max(1, ab) : 0.25);
+        const obp = iObp >= 0 && toNum(cells[iObp]) > 0 ? toNum(cells[iObp]) : Number(((toNum(cells[iH]) + bb) / Math.max(1, pa)).toFixed(3));
+        const slg = iSlg >= 0 && toNum(cells[iSlg]) > 0 ? toNum(cells[iSlg]) : Number((avg + 0.16).toFixed(3));
+        const ops = iOps >= 0 && toNum(cells[iOps]) > 0 ? toNum(cells[iOps]) : Number((obp + slg).toFixed(3));
+        const nm = mu(stripTwoWaySuffix(name));
+        if (!nm) continue;
+        out[`batname:${nm}`] = {
+          group: "bat",
+          system: "FantasyPros",
+          stats: {
+            R: iR >= 0 ? Math.round(toNum(cells[iR])) : 0,
+            H: iH >= 0 ? Math.round(toNum(cells[iH])) : Math.round(ab * avg),
+            HR: Math.round(toNum(cells[iHr])),
+            RBI: iRbi >= 0 ? Math.round(toNum(cells[iRbi])) : 0,
+            SB: iSb >= 0 ? Math.round(toNum(cells[iSb])) : 0,
+            BB: bb,
+            AVG: Number(avg.toFixed(3)),
+            OBP: Number(obp.toFixed(3)),
+            SLG: Number(slg.toFixed(3)),
+            OPS: Number(ops.toFixed(3))
+          },
+          volume: { pa, ab, gp: iG >= 0 && toNum(cells[iG]) > 0 ? Math.round(toNum(cells[iG])) : Math.min(162, Math.round(pa / 4.15)) }
+        };
+      }
+    }
+  }
+  if (pitHtml) {
+    const { headers, rows } = extractTableBodyAndHeaders(pitHtml);
+    const idxOf = (alts) => headers.findIndex(h => alts.includes(h));
+    const iIp = idxOf(["IP"]), iK = idxOf(["K", "SO"]), iW = idxOf(["W"]), iSv = idxOf(["SV"]);
+    const iEra = idxOf(["ERA"]), iWhip = idxOf(["WHIP"]), iGs = idxOf(["GS"]), iG = idxOf(["G", "GP"]);
+    const iQs = idxOf(["QS"]), iHld = idxOf(["HLD", "HD"]);
+    if (iIp >= 0 && iEra >= 0) {
+      for (const rowHtml of rows) {
+        const rawTds = Array.from(rowHtml.matchAll(/<td[^>]*>([\s\S]*?)<\/td>/gi)).map(c => c[1]);
+        if (rawTds.length < 6) continue;
+        const cells = rawTds.map(cleanHtmlText);
+        const name = extractPlayerNameFromTd(rawTds[0], cells[0]);
+        const ip = toNum(cells[iIp]);
+        if (!name || ip < 5) continue;
+        const era = Number((toNum(cells[iEra]) || 4.10).toFixed(2));
+        const whip = Number((iWhip >= 0 ? toNum(cells[iWhip]) || 1.25 : 1.25).toFixed(2));
+        const gs = iGs >= 0 ? Math.round(toNum(cells[iGs])) : (ip >= 80 ? Math.round(ip / 5.7) : 0);
+        const sv = iSv >= 0 ? Math.round(toNum(cells[iSv])) : 0;
+        const hld = iHld >= 0 ? Math.round(toNum(cells[iHld])) : 0;
+        const qs = iQs >= 0 && toNum(cells[iQs]) > 0 ? Math.round(toNum(cells[iQs])) : (gs > 0 ? Ih(gs, ip, era) : 0);
+        const nm = mu(stripTwoWaySuffix(name));
+        if (!nm) continue;
+        out[`pitname:${nm}`] = {
+          group: "pit",
+          system: "FantasyPros",
+          stats: {
+            W: iW >= 0 ? Math.round(toNum(cells[iW])) : 0,
+            QS: qs,
+            SV: sv,
+            HLD: hld,
+            SVH: sv + hld,
+            K: iK >= 0 ? Math.round(toNum(cells[iK])) : 0,
+            ERA: era,
+            WHIP: whip
+          },
+          volume: { ip: Number(ip.toFixed(1)), gs, gp: iG >= 0 && toNum(cells[iG]) > 0 ? Math.round(toNum(cells[iG])) : (gs > 0 ? gs : Math.round(ip * 0.95)) }
+        };
+      }
     }
   }
   return out;
@@ -1199,14 +1324,8 @@ async function fetchTextWithProxyFallback(targetUrl, timeoutMs = 7000) {
 }
 async function fetchLiveMarketData(forceLive = !1, fpApiKey = "") {
   const key = String(fpApiKey || loadFpApiKey() || "").trim();
-  // 0. If user configured an official FantasyPros API key, try FantasyPros Public API v2 first!
-  let apiSnap = null, apiError = null;
-  if (key) {
-    const apiRes = await fetchFantasyProsApiData(key).catch(() => null);
-    if (apiRes?.ok && apiRes.marketData) apiSnap = apiRes.marketData;
-    else if (apiRes?.error) apiError = apiRes.error;
-  }
-  // 1. Check same-origin daily refreshed snapshot (zero-CORS, instant on GitHub Pages)
+  const px = loadFpProxyUrl();
+  // 1. Check same-origin daily refreshed snapshot FIRST (zero-CORS, instant on GitHub Pages — contains full 500+ FP ECR/ADP/Dynasty/Projections!)
   let repoSnap = null;
   if (!forceLive) {
     try {
@@ -1217,19 +1336,33 @@ async function fetchLiveMarketData(forceLive = !1, fpApiKey = "") {
       if (res.ok) {
         const snap = await res.json().catch(() => null);
         const ageMs = snap?.fetchedAt ? Date.now() - Date.parse(snap.fetchedAt) : Infinity;
-        if (snap && snap.ecr && Object.keys(snap.ecr).length >= 50 && ageMs < 36 * 3600 * 1000) {
+        if (snap && snap.ecr && Object.keys(snap.ecr).length >= 20 && ageMs < 48 * 3600 * 1000) {
           repoSnap = snap;
         }
       }
     } catch {}
   }
+  // If daily GitHub Action snapshot is fresh AND user doesn't have a custom browser CORS proxy, use it immediately with zero browser CORS errors!
+  if (repoSnap && !px) {
+    return { marketData: repoSnap, apiError: null };
+  }
+  // 2. If user configured a FantasyPros API key (with proxy, or when repo snapshot is missing), try official FantasyPros Public API v2
+  let apiSnap = null, apiError = null;
+  if (key && (px || !repoSnap)) {
+    const apiRes = await fetchFantasyProsApiData(key, void 0, px).catch(() => null);
+    if (apiRes?.ok && apiRes.marketData) apiSnap = apiRes.marketData;
+    else if (apiRes?.error) apiError = apiRes.error;
+  }
   if (apiSnap) {
     return {
       marketData: {
+        ...repoSnap,
         ...apiSnap,
-        adp: Object.keys(apiSnap.adp || {}).length > 0 ? apiSnap.adp : (repoSnap?.adp || {}),
-        dynastyEcr: Object.keys(apiSnap.dynastyEcr || {}).length > 0 ? apiSnap.dynastyEcr : (repoSnap?.dynastyEcr || {}),
-        fpProjections: Object.keys(apiSnap.fpProjections || {}).length > 0 ? apiSnap.fpProjections : (repoSnap?.fpProjections || {}),
+        ecr: { ...(repoSnap?.ecr || {}), ...(apiSnap.ecr || {}) },
+        adp: { ...(repoSnap?.adp || {}), ...(apiSnap.adp || {}) },
+        dynastyEcr: { ...(repoSnap?.dynastyEcr || {}), ...(apiSnap.dynastyEcr || {}) },
+        fpYahooPos: { ...(repoSnap?.fpYahooPos || {}), ...(apiSnap.fpYahooPos || {}) },
+        fpProjections: { ...(repoSnap?.fpProjections || {}), ...(apiSnap.fpProjections || {}) },
         fangraphs: repoSnap?.fangraphs || {},
         fgSystem: repoSnap?.fgSystem || null
       },
@@ -2945,6 +3078,7 @@ export {
   parseFantasyProsMlbProjections,
   parseFantasyProsEcrHtml,
   parseFantasyProsAdpHtml,
+  parseFantasyProsProjectionsHtml,
   parseFantasyProsCsv,
   parseFanGraphsProjections,
   loadFpApiKey,

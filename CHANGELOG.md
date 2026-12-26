@@ -1,5 +1,12 @@
 # RosterIQ Changelog
 
+## v2.9.6 — 2026-12-26
+- **Full-Board FantasyPros Sync (500+ Players) + Authenticated API v2 Merge:**
+  - Discovered that FantasyPros's free Public API tier caps responses to top 10 players per request (`{ ecr: 20, dynastyEcr: 10, projections: 20 }`) while FantasyPros web pages return full 500–800+ player boards from GitHub Actions with HTTP 200.
+  - Updated [scripts/fetch-market-data.mjs](scripts/fetch-market-data.mjs) to **always** fetch all 5 full-board FantasyPros feeds (`overall.php` ECR, `adp/overall.php` Consensus ADP, `dynasty-overall.php` Dynasty ECR, `projections/hitters.php`, and `projections/pitchers.php`) and merge authenticated FantasyPros API v2 data on top.
+  - Added header-driven `parseFantasyProsAdpHtml()` and `parseFantasyProsProjectionsHtml()` parsers in [js/engine.js](js/engine.js) so full consensus ADP and full FantasyPros consensus hitting/pitching projections load cleanly even when FanGraphs returns HTTP 403.
+  - Prioritized fresh same-origin `./data/live-market.json` first in `fetchLiveMarketData()` so Mac and Phone load instantly with zero browser CORS errors.
+
 ## v2.9.5 — 2026-12-26
 - **Exact OpenAPI 3.1.1 FantasyPros Public API v2 Implementation:**
   - Fixed `MLBRankingTypes` query parameters to match the official OpenAPI enum (`position=ALL&type=DRAFT`, `type=ADP`, `type=DYN` instead of lowercase `draft`/`dynasty`), plus `/mlb/{season}/rankings` nested `rank.ECR` fallback.

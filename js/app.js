@@ -1,5 +1,5 @@
 /**
- * RosterIQ Application & UI Views (v2.9.5 • 2026-12-26)
+ * RosterIQ Application & UI Views (v2.9.6 • 2026-12-26)
  * ---------------------------------------------------------------------------
  * - AppProvider context with newest-wins Auto-Sync (load, focus, edits/notes, pagehide)
  * - Responsive desktop sidebar & touch-friendly mobile navigation shell
@@ -50,7 +50,7 @@ import {
   Yv,
   Dn,
   Vv
-} from "./vendor.js?v=2.9.5";
+} from "./vendor.js?v=2.9.6";
 
 import {
   APP_VERSION,
@@ -133,7 +133,7 @@ import {
   Yp,
   Gp,
   kp
-} from "./engine.js?v=2.9.5";
+} from "./engine.js?v=2.9.6";
 
 import {
   gradeMetric,
@@ -141,7 +141,7 @@ import {
   getProspectScoutReport,
   fetchPlayerDeepIntel,
   getResearchLinks
-} from "./analytics.js?v=2.9.5";
+} from "./analytics.js?v=2.9.6";
 
 const sy=L.createContext(null);
 function Vp({children:o}) {
