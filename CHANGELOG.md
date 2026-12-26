@@ -1,5 +1,13 @@
 # RosterIQ Changelog
 
+## v2.9.2 — 2026-12-26
+- **Always-Fresh Live ECR, ADP, Dynasty & FanGraphs Projections:**
+  - Removed the stale hardcoded 2026 preseason ECR lookup table (which previously pinned players like Kyle Tucker at #11 despite 2026 performance).
+  - Added live session fetching (`fetchLiveMarketData()`) for **FantasyPros Live Overall ECR**, **FantasyPros Consensus ADP**, **FantasyPros Dynasty ECR**, and **FanGraphs Live Projections** (ATC / Steamer / Depth Charts), running automatically alongside official MLB Stats API loads and refreshing on every version bump, new session, or 2-hour TTL.
+  - Added a zero-CORS daily GitHub Action ([.github/workflows/refresh-market-data.yml](.github/workflows/refresh-market-data.yml)) + Node updater ([scripts/fetch-market-data.mjs](scripts/fetch-market-data.mjs)) that keeps `data/live-market.json` updated every morning automatically on GitHub Pages.
+  - When offline or upstream proxies are unavailable, ECR, ADP, Dynasty, and player values are now computed **100% dynamically** from the latest live MLB stats, Statcast expected metrics, age curves, and position scarcity (never stale static ranks).
+  - Added a **Live ECR & Rankings** status tile in **Draft Planner** with 1-click **Refresh Live** plus optional **FantasyPros CSV** paste/upload (synced across devices via Google Drive), and added expert range tooltips (`Best #X–#Y • FantasyPros Live`) on Player Card ECR chips.
+
 ## v2.9.1 — 2026-12-26
 - **Full Player Chips on Mobile View:**
   - Unhid `ECR #`, `ADP`, `Position Scarcity` (e.g., `Premium (SP) (+3)`), and `Dynasty` chips in the mobile **Player Card** modal header so mobile displays 100% of the same chips as desktop.
