@@ -1,5 +1,8 @@
 # RosterIQ Changelog
 
+## v2.7.1 — 2026-12-26
+- **Multi-Team Keeper Planner Synced to Draft Planner:** Added a team switcher bar in **Keeper Planner** (showing every league team and its `kept / max` count) so you can toggle keepers, run **Auto-Pick**, or clear keepers on any rival team — keeping every selected player on that team's roster and automatically syncing to **Draft Planner** (removing them from available Position Boards, updating Adjusted ADP, and listing them under League Keepers).
+
 ## v2.7.0 — 2026-12-26
 - **Predictive Active-Lineup Matchup Tracker (22 Regular + 3 Playoff Weeks):** Replaced live box-score lookup with a forward-looking predictive weekly matchup engine that **excludes bench players** (simulating daily active starting slots `C/1B/2B/3B/SS/3×OF/2×Util` and daily SP/RP rotation across scheduled MLB games), shows **only upcoming weeks** (automatically advancing to the next MLB season during the offseason and ending before October MLB postseason), defaults strictly **Monday–Sunday**, and allows custom start/end date overrides for odd weeks like Opening Week or All-Star Week (with 1-click Reset Mon–Sun).
 - **Season Archive & Multi-Year Rollover (2026 → 2027 → 2028 → 2029…):** New **Season Archive & Rollover** modal (accessible from Rosters, Scoreboard Settings, Sidebar, and Mobile More sheet) saves full snapshots of your rosters, keepers, cheat sheet, trades, notes, and watchlist, clears everything for the new season, and opens **Rosters → CSV / Import** ready for post-draft uploads — with Inspect, JSON Download, Restore, and Delete support.

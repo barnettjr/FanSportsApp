@@ -1,5 +1,5 @@
 /**
- * RosterIQ Application & UI Views (v2.7.0 • 2026-12-26)
+ * RosterIQ Application & UI Views (v2.7.1 • 2026-12-26)
  * ---------------------------------------------------------------------------
  * - AppProvider context with newest-wins Auto-Sync (load, focus, edits/notes, pagehide)
  * - Responsive desktop sidebar & touch-friendly mobile navigation shell
@@ -50,7 +50,7 @@ import {
   Yv,
   Dn,
   Vv
-} from "./vendor.js?v=2.7.0";
+} from "./vendor.js?v=2.7.1";
 
 import {
   APP_VERSION,
@@ -123,7 +123,7 @@ import {
   Yp,
   Gp,
   kp
-} from "./engine.js?v=2.7.0";
+} from "./engine.js?v=2.7.1";
 
 import {
   gradeMetric,
@@ -131,7 +131,7 @@ import {
   getProspectScoutReport,
   fetchPlayerDeepIntel,
   getResearchLinks
-} from "./analytics.js?v=2.7.0";
+} from "./analytics.js?v=2.7.1";
 
 const sy=L.createContext(null);
 function Vp({children:o}) {
@@ -434,21 +434,40 @@ function Vp({children:o}) {
   }, []), R=L.useCallback(F=> {
     _(K=>({...K,keeperRules:F}))
   }, []), pe=L.useCallback((F, K, le)=> {
-    _(me=>({
-      ...me, teams:me.teams.map(Me=>Me.id===F? {
+    _(me=> {
+      const nextTeams=me.teams.map(Me=>Me.id===F? {
         ...Me, roster:Me.roster.map(it=>it.playerId===K?{...it,...le}:it)
-      }:Me)
-    }))
-  }, []), qe=L.useCallback(F=> {
+      }:Me);
+      let nextDp=me.draftPlan;
+      if(nextDp&&(le.selectedKeeper===!1||le.isKeeper===!1)) {
+        const hadManual=(nextDp.otherKeepers||[]).some(x=>x.playerId===K);
+        if(hadManual)nextDp={...nextDp,otherKeepers:(nextDp.otherKeepers||[]).filter(x=>x.playerId!==K)};
+      }
+      if(nextDp&&(le.selectedKeeper===!0||le.isKeeper===!0)) {
+        const teamObj=nextTeams.find(x=>x.id===F);
+        if(teamObj&&!teamObj.isUser&&(nextDp.queueIds||[]).includes(K)) {
+          nextDp={...nextDp,queueIds:(nextDp.queueIds||[]).filter(id=>id!==K)};
+        }
+      }
+      return {...me,teams:nextTeams,draftPlan:nextDp};
+    });
+  }, []), qe=L.useCallback((F, targetTeamId=null)=> {
     const K=new Set(F);
     _(le=> {
-      const me=(le.teams.find(Me=>Me.isUser)??le.teams[0]).id;
-      return {
-        ...le, teams:le.teams.map(Me=>Me.id===me? {
-          ...Me, roster:Me.roster.map(it=>({...it,selectedKeeper:K.has(it.playerId)}))
-        }:Me)
+      const me=targetTeamId||(le.teams.find(Me=>Me.isUser)??le.teams[0]).id;
+      const targetTeam=le.teams.find(Me=>Me.id===me);
+      let nextDp=le.draftPlan;
+      if(nextDp&&targetTeam&&!targetTeam.isUser&&K.size>0) {
+        nextDp={...nextDp,queueIds:(nextDp.queueIds||[]).filter(id=>!K.has(id))};
       }
-    })
+      return {
+        ...le,
+        draftPlan:nextDp,
+        teams:le.teams.map(Me=>Me.id===me? {
+          ...Me, roster:Me.roster.map(it=>({...it,selectedKeeper:K.has(it.playerId),isKeeper:K.has(it.playerId)}))
+        }:Me)
+      };
+    });
   }, []), He=L.useCallback(F=>A.playerNotes[String(F)], [A.playerNotes]), dt=L.useCallback((F, K, le)=> {
     _(me=> {
       const Me={...me.playerNotes};
@@ -3391,7 +3410,15 @@ function l1() {
   const {
     league:o, userTeam:y, playersById:f, enabledCategories:ec, playerEvals:r, updateKeeperRules:S, updateRosterEntryMeta:T, applyKeeperSelectionIds:B, setInspectedPlayer:A, setActiveTab:_
   }
-  =zl(), isMobile=useIsMobile(), [mRulesOpen, setMRulesOpen]=L.useState(!1), [mKView, setMKView]=L.useState("cards"), g=o.keeperRules, [kSort, toggleKSort]=useTableSort("surplus", "desc"), d=L.useMemo(()=>to(y, f, g, r, Math.max(10, o.teams.length)), [y, f, g, r, o.teams.length]), sortedEvals=L.useMemo(()=> {
+  =zl(), isMobile=useIsMobile(), [selectedTeamId, setSelectedTeamId]=L.useState(y.id), [mRulesOpen, setMRulesOpen]=L.useState(!1), [mKView, setMKView]=L.useState("cards"), g=o.keeperRules, [kSort, toggleKSort]=useTableSort("surplus", "desc");
+  const activeTeam=L.useMemo(()=>o.teams.find(t=>t.id===selectedTeamId)??y, [o.teams, selectedTeamId, y]);
+  const totalLeagueKeepers=L.useMemo(()=> {
+    const ids=new Set;
+    for(const t of o.teams)for(const e of t.roster)if(e.selectedKeeper||e.isKeeper)ids.add(e.playerId);
+    for(const k of o.draftPlan?.otherKeepers||[])ids.add(k.playerId);
+    return ids.size;
+  }, [o.teams, o.draftPlan?.otherKeepers]);
+  const d=L.useMemo(()=>to(activeTeam, f, g, r, Math.max(10, o.teams.length)), [activeTeam, f, g, r, o.teams.length]), sortedEvals=L.useMemo(()=> {
     const mul=kSort.dir==="asc"?1:-1;
     return[...d.evaluations].sort((a, b)=> {
       if(kSort.key==="name")return a.player.name.localeCompare(b.player.name)*mul;
@@ -3406,22 +3433,49 @@ function l1() {
     });
   }, [d.evaluations, kSort, g.mode]), h=()=> {
     const p=Ep(d.evaluations, g);
-    B(p)
+    B(p, activeTeam.id)
   };
   return s.jsxs("div", {
     style:{display:"flex",flexDirection:"column",gap:"1.1rem"}, children:[s.jsxs("section", {
       className:"card", children:[s.jsxs("div", {
         className:"card-header", children:[s.jsxs("div", {
           children:[s.jsxs("h1", {
-            className:"card-title", children:[s.jsx(my, {size:18,className:"text-green"}), "MLB Keeper Planner"]
+            className:"card-title", children:[s.jsx(my, {size:18,className:"text-green"}), "MLB Keeper Planner",
+            s.jsxs("span", {className:"badge badge-purple tabular",children:[totalLeagueKeepers," Kept League-Wide"]})]
           }),
           s.jsx("p", {
-            className:"card-subtitle", children:"Configure your league's keeper rules, enter draft round or auction cost per player, and find the highest-surplus keeper core using live MLB player values."
+            className:"card-subtitle", children:"Select any team below to pick or auto-project their keepers. Every keeper stays on that team and automatically updates your Draft Planner boards & ADPs."
           })]
         }),
-        s.jsxs("button", {
-          type:"button", className:"btn btn-primary btn-sm", disabled:d.evaluations.length===0, onClick:h, children:[s.jsx(Yv, {size:15}), " Auto-Pick Optimal Keepers"]
+        s.jsxs("div", {
+          className:"filter-row", children:[
+            s.jsxs("button", {
+              type:"button", className:"btn btn-primary btn-sm", disabled:d.evaluations.length===0, onClick:h, children:[s.jsx(Yv, {size:15}), " Auto-Pick (", activeTeam.isUser?"My Team":activeTeam.name, ")"]
+            }),
+            d.selectedKeepers.length>0&&s.jsxs("button", {
+              type:"button", className:"btn btn-danger btn-sm", onClick:()=>B([], activeTeam.id), children:[s.jsx(Hi, {size:14}), " Clear Team"]
+            }),
+            s.jsxs("button", {
+              type:"button", className:"btn btn-secondary btn-sm", onClick:()=>_("draft"), children:["Draft Planner ", s.jsx(du, {size:14})]
+            })
+          ]
         })]
+      }),
+      o.teams.length>1&&s.jsxs("div", {
+        style:{display:"flex",flexDirection:"column",gap:"0.35rem"}, children:[
+          s.jsx("span", {className:"kpi-label",children:"Select Team to Set Keepers (Synced to Draft Planner)"}),
+          s.jsx("div", {
+            className:isMobile?"mobile-chip-strip":"filter-row", role:"tablist", "aria-label":"Select team for keeper planning", children:o.teams.map(tm=> {
+              const keptCnt=tm.roster.filter(e=>e.selectedKeeper||e.isKeeper).length;
+              const isSel=activeTeam.id===tm.id;
+              return s.jsxs("button", {
+                type:"button", role:"tab", "aria-selected":isSel, className:`pill-btn ${isSel?"active":""}`, onClick:()=>setSelectedTeamId(tm.id), children:[
+                  tm.isUser?`★ ${tm.name}`:tm.name, " (", keptCnt, "/", g.maxKeepers, ")"
+                ]
+              }, tm.id);
+            })
+          })
+        ]
       }),
       isMobile&&s.jsxs("button", {
         type:"button", className:"m-accordion-btn", onClick:()=>setMRulesOpen(v=>!v), children:[
@@ -3524,15 +3578,15 @@ function l1() {
       })]
     }), d.selectedKeepers.length>0&&s.jsxs("section", {
       className:"card", children:[s.jsxs("h2", {
-        className:"card-title", style:{fontSize:"0.96rem"}, children:[s.jsx(lo, {size:16,className:"text-green"}), "Locked Keeper Core (", d.selectedKeepers.length, ")"]
+        className:"card-title", style:{fontSize:"0.96rem"}, children:[s.jsx(lo, {size:16,className:"text-green"}), activeTeam.name, " — Locked Keeper Core (", d.selectedKeepers.length, ")"]
       }),
       s.jsx("div", {
         className:"filter-row", children:d.selectedKeepers.map(p=>s.jsxs("span", {
-          className:"badge badge-green", style:{padding:"0.3rem 0.5rem 0.3rem 0.65rem",fontSize:"0.8rem",gap:"0.35rem"}, children:[
+          className:`badge ${activeTeam.isUser?"badge-green":"badge-purple"}`, style:{padding:"0.3rem 0.5rem 0.3rem 0.65rem",fontSize:"0.8rem",gap:"0.35rem"}, children:[
             p.player.name, " • ", g.mode==="round_cost"?`Rd ${p.keeperCost}`:g.mode==="auction_salary"?`$${p.keeperCost}`:`${p.evaluation.compositeScore} val`,
             s.jsx("button", {
               type:"button",
-              onClick:()=>T(y.id, p.player.id, {selectedKeeper:!1,isKeeper:!1}),
+              onClick:()=>T(activeTeam.id, p.player.id, {selectedKeeper:!1,isKeeper:!1}),
               "aria-label":`Remove ${p.player.name} from keepers`,
               title:"Unkeep player",
               style:{minBlockSize:"auto",padding:"0 0.15rem",color:"inherit",opacity:0.8},
@@ -3542,12 +3596,12 @@ function l1() {
         }, p.player.id))
       })]
     }), d.selectedKeepers.length>0&&s.jsx(KeeperCorePanel, {
-      keeperPlayers:d.selectedKeepers.map(x=>x.player), enabledCats:ec, playerEvals:r, title:`Keeper Core 2027 Projected Stats & Needs (${d.selectedKeepers.length} Selected)`
+      keeperPlayers:d.selectedKeepers.map(x=>x.player), enabledCats:ec, playerEvals:r, title:`${activeTeam.name} Keeper Core 2027 Projected Stats & Needs (${d.selectedKeepers.length} Selected)`
     }),
     s.jsxs("section", {
       className:"card", children:[s.jsxs("div", {
         className:"card-header", children:[s.jsxs("div", {
-          children:[s.jsxs("h2", {className:"card-title",children:[y.name," Keeper Board"]}),
+          children:[s.jsxs("h2", {className:"card-title",children:[activeTeam.name," Keeper Board", !activeTeam.isUser&&s.jsx("span", {className:"badge badge-purple",children:"Rival Team"})]}),
           s.jsx("p", {
             className:"card-subtitle", children:isMobile?"Toggle keepers and adjust round / years kept with touch steppers.":"Edit draft round / salary / years kept inline — click any column header to sort."
           })]
@@ -3558,7 +3612,7 @@ function l1() {
           ]
         })]
       }), d.evaluations.length===0?s.jsxs("div", {
-        className:"filter-row", children:[s.jsx("p", {className:"card-subtitle",children:"No players on your roster yet."}),
+        className:"filter-row", children:[s.jsxs("p", {className:"card-subtitle",children:["No players on ", activeTeam.name, " yet."]}),
         s.jsx("button", {
           type:"button", className:"btn btn-primary btn-sm", onClick:()=>_("roster"), children:"Import or Add Roster"
         })]
@@ -3580,7 +3634,7 @@ function l1() {
                   ]
                 }),
                 s.jsx("button", {
-                  type:"button", disabled:!p.eligible, className:`btn btn-sm ${p.selected?"btn-primary":"btn-secondary"}`, onClick:()=>T(y.id, p.player.id, {selectedKeeper:!p.selected,isKeeper:!p.selected}), children:p.selected?"Kept ✓":"Keep"
+                  type:"button", disabled:!p.eligible, className:`btn btn-sm ${p.selected?"btn-primary":"btn-secondary"}`, onClick:()=>T(activeTeam.id, p.player.id, {selectedKeeper:!p.selected,isKeeper:!p.selected}), children:p.selected?"Kept ✓":"Keep"
                 })
               ]
             }),
@@ -3591,9 +3645,9 @@ function l1() {
                     s.jsx("span", {className:"muted",style:{fontSize:"0.74rem"},children:g.mode==="auction_salary"?"Prior $":"Draft Rd"}),
                     s.jsxs("div", {
                       style:{display:"inline-flex",alignItems:"center",gap:"0.3rem"}, children:[
-                        s.jsx("button", {type:"button",className:"m-stepper-btn",onClick:()=>g.mode==="auction_salary"?T(y.id, p.player.id, {auctionSalary:Math.max(1, (p.auctionSalaryRaw||1)-1)}):T(y.id, p.player.id, {draftRound:Math.max(1, (p.draftRoundRaw||g.undraftedRound||15)-1)}),children:"−"}),
+                        s.jsx("button", {type:"button",className:"m-stepper-btn",onClick:()=>g.mode==="auction_salary"?T(activeTeam.id, p.player.id, {auctionSalary:Math.max(1, (p.auctionSalaryRaw||1)-1)}):T(activeTeam.id, p.player.id, {draftRound:Math.max(1, (p.draftRoundRaw||g.undraftedRound||15)-1)}),children:"−"}),
                         s.jsx("strong", {className:"tabular",style:{minInlineSize:24,textAlign:"center",fontSize:"0.84rem"},children:g.mode==="auction_salary"?`$${p.auctionSalaryRaw}`:(p.draftRoundRaw??"FA")}),
-                        s.jsx("button", {type:"button",className:"m-stepper-btn",onClick:()=>g.mode==="auction_salary"?T(y.id, p.player.id, {auctionSalary:Math.min(250, (p.auctionSalaryRaw||1)+1)}):T(y.id, p.player.id, {draftRound:Math.min(25, (p.draftRoundRaw||0)+1)}),children:"+"})
+                        s.jsx("button", {type:"button",className:"m-stepper-btn",onClick:()=>g.mode==="auction_salary"?T(activeTeam.id, p.player.id, {auctionSalary:Math.min(250, (p.auctionSalaryRaw||1)+1)}):T(activeTeam.id, p.player.id, {draftRound:Math.min(25, (p.draftRoundRaw||0)+1)}),children:"+"})
                       ]
                     })
                   ]
@@ -3603,9 +3657,9 @@ function l1() {
                     s.jsx("span", {className:"muted",style:{fontSize:"0.74rem"},children:"Yrs Kept"}),
                     s.jsxs("div", {
                       style:{display:"inline-flex",alignItems:"center",gap:"0.3rem"}, children:[
-                        s.jsx("button", {type:"button",className:"m-stepper-btn",onClick:()=>T(y.id, p.player.id, {yearsKept:Math.max(0, p.yearsKept-1)}),children:"−"}),
+                        s.jsx("button", {type:"button",className:"m-stepper-btn",onClick:()=>T(activeTeam.id, p.player.id, {yearsKept:Math.max(0, p.yearsKept-1)}),children:"−"}),
                         s.jsx("strong", {className:"tabular",style:{minInlineSize:20,textAlign:"center",fontSize:"0.84rem"},children:p.yearsKept}),
-                        s.jsx("button", {type:"button",className:"m-stepper-btn",onClick:()=>T(y.id, p.player.id, {yearsKept:Math.min(10, p.yearsKept+1)}),children:"+"})
+                        s.jsx("button", {type:"button",className:"m-stepper-btn",onClick:()=>T(activeTeam.id, p.player.id, {yearsKept:Math.min(10, p.yearsKept+1)}),children:"+"})
                       ]
                     })
                   ]
@@ -3640,7 +3694,7 @@ function l1() {
               }),
               s.jsx("td", {
                 children:s.jsx("input", {
-                  type:"checkbox", checked:p.selected, disabled:!p.eligible, "aria-label":`Keep ${p.player.name}`, onChange:w=>T(y.id, p.player.id, {selectedKeeper:w.target.checked})
+                  type:"checkbox", checked:p.selected, disabled:!p.eligible, "aria-label":`Keep ${p.player.name} on ${activeTeam.name}`, onChange:w=>T(activeTeam.id, p.player.id, {selectedKeeper:w.target.checked,isKeeper:w.target.checked})
                 })
               }),
               s.jsx("td", {
@@ -3649,14 +3703,14 @@ function l1() {
               s.jsx("td", {className:"tabular",children:p.evaluation.compositeScore}),
               s.jsx("td", {
                 children:g.mode==="auction_salary"?s.jsx("input", {
-                  type:"number", className:"input tabular", style:{width:72,padding:"0.25rem 0.45rem"}, min:1, max:250, "aria-label":`${p.player.name} prior salary`, value:p.auctionSalaryRaw, onChange:w=>T(y.id, p.player.id, {auctionSalary:Number(w.target.value)||1})
+                  type:"number", className:"input tabular", style:{width:72,padding:"0.25rem 0.45rem"}, min:1, max:250, "aria-label":`${p.player.name} prior salary`, value:p.auctionSalaryRaw, onChange:w=>T(activeTeam.id, p.player.id, {auctionSalary:Number(w.target.value)||1})
                 }):s.jsx("input", {
-                  type:"number", className:"input tabular", style:{width:66,padding:"0.25rem 0.45rem"}, min:1, max:25, placeholder:"FA", "aria-label":`${p.player.name} draft round`, value:p.draftRoundRaw??"", onChange:w=>T(y.id, p.player.id, {draftRound:w.target.value?Number(w.target.value):void 0})
+                  type:"number", className:"input tabular", style:{width:66,padding:"0.25rem 0.45rem"}, min:1, max:25, placeholder:"FA", "aria-label":`${p.player.name} draft round`, value:p.draftRoundRaw??"", onChange:w=>T(activeTeam.id, p.player.id, {draftRound:w.target.value?Number(w.target.value):void 0})
                 })
               }),
               s.jsx("td", {
                 children:s.jsx("input", {
-                  type:"number", className:"input tabular", style:{width:58,padding:"0.25rem 0.45rem"}, min:0, max:10, "aria-label":`${p.player.name} years kept`, value:p.yearsKept, onChange:w=>T(y.id, p.player.id, {yearsKept:Math.max(0,Number(w.target.value)||0)})
+                  type:"number", className:"input tabular", style:{width:58,padding:"0.25rem 0.45rem"}, min:0, max:10, "aria-label":`${p.player.name} years kept`, value:p.yearsKept, onChange:w=>T(activeTeam.id, p.player.id, {yearsKept:Math.max(0,Number(w.target.value)||0)})
                 })
               }),
               s.jsx("td", {

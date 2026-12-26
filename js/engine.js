@@ -1,5 +1,5 @@
 /**
- * RosterIQ Core Engine (v2.7.0 • 2026-12-26)
+ * RosterIQ Core Engine (v2.7.1 • 2026-12-26)
  * ---------------------------------------------------------------------------
  * - Multi-source live MLB Stats API loader (current + prior season + fielding + sabermetrics)
  * - 2027 Multi-Year Projections & Top 56 MLB Prospects Pool
@@ -11,9 +11,9 @@
 import {
   computePlayerGrades,
   getProspectScoutReport
-} from "./analytics.js?v=2.7.0";
+} from "./analytics.js?v=2.7.1";
 
-const APP_VERSION = "2.7.0";
+const APP_VERSION = "2.7.1";
 const APP_BUILD_DATE = "2026-12-26";
 
 const _n="https://statsapi.mlb.com/api/v1",
@@ -1534,7 +1534,7 @@ function to(o, y, f, r, S) {
       X=Number((xe+Be).toFixed(1)), ee=xe>0?`+${xe} rd surplus (Rd ${G} vs Rd ${O} val)`:xe===0?`Fair market value (Rd ${G})`:`${xe} rd overpay (Rd ${G} vs Rd ${O})`
     }else f.mode==="auction_salary"?(G=$+f.salaryInflation, z=J, X=J-G, ee=X>=0?`+$${X} surplus ($${G} vs $${J})`:`-$${Math.abs(X)} overpay ($${G} vs $${J})`):(G=0, z=H.compositeScore, X=H.compositeScore, ee=`${H.compositeScore}/100 value (${H.tier})`);
     B.push({
-      entry:p, player:w, evaluation:H, selected:!!p.selectedKeeper&&k, eligible:k, ineligibleReason:ue, keeperCost:G, marketValue:z, surplusScore:X, surplusLabel:ee, yearsKept:U, draftRoundRaw:j, auctionSalaryRaw:$
+      entry:p, player:w, evaluation:H, selected:!!(p.selectedKeeper||p.isKeeper)&&k, eligible:k, ineligibleReason:ue, keeperCost:G, marketValue:z, surplusScore:X, surplusLabel:ee, yearsKept:U, draftRoundRaw:j, auctionSalaryRaw:$
     })
   }
   B.sort((p, w)=>p.eligible!==w.eligible?p.eligible?-1:1:w.surplusScore-p.surplusScore);
