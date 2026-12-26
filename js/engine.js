@@ -1,5 +1,5 @@
 /**
- * RosterIQ Core Engine (v2.7.1 • 2026-12-26)
+ * RosterIQ Core Engine (v2.8.0 • 2026-12-26)
  * ---------------------------------------------------------------------------
  * - Multi-source live MLB Stats API loader (current + prior season + fielding + sabermetrics)
  * - 2027 Multi-Year Projections & Top 56 MLB Prospects Pool
@@ -11,9 +11,9 @@
 import {
   computePlayerGrades,
   getProspectScoutReport
-} from "./analytics.js?v=2.7.1";
+} from "./analytics.js?v=2.8.0";
 
-const APP_VERSION = "2.7.1";
+const APP_VERSION = "2.8.0";
 const APP_BUILD_DATE = "2026-12-26";
 
 const _n="https://statsapi.mlb.com/api/v1",
@@ -1517,50 +1517,55 @@ function Wh(o, y, f, r, S, T, B, A) {
   return U.sort((j, O)=>O.pickupScore-j.pickupScore), U.slice(0, A?.limit??60)
 }
 function to(o, y, f, r, S) {
-  const T=Math.max(8, S), B=[];
+  const maxHit=Math.max(0, Number(f?.maxHittingKeepers??Math.ceil((f?.maxKeepers??10)/2)));
+  const maxPit=Math.max(0, Number(f?.maxPitchingKeepers??Math.floor((f?.maxKeepers??10)/2)));
+  const totalMax=maxHit+maxPit;
+  const B=[];
   for(const p of o.roster) {
     const w=y.get(p.playerId);
     if(!w)continue;
     const H=r.get(w.id)?? {
       playerId:w.id, compositeScore:50, totalZ:0, categoryZ:{}, tier:"Solid", impliedRank:150, isHot:!1
-    }, U=p.yearsKept??0, j=p.draftRound, O=Math.max(1, Math.min(23, Math.ceil(H.impliedRank/T))), J=Math.max(1, Math.round((56*Math.exp(-.017*(H.impliedRank-1))+1)*(f.salaryBudget/260))), $=p.auctionSalary??Math.max(1, Math.round(J*.7));
-    let k=!0, ue;
-    U>=f.maxYearsKept&&(k=!1, ue=`Reached max term (${f.maxYearsKept} yrs)`);
-    let G=0, z=0, X=0, ee="";
-    if(f.mode==="round_cost") {
-      const he=j??f.undraftedRound, be=he-f.roundPenalty;
-      be<1?(k=!1, ue=`Rd ${he} cannot move up -${f.roundPenalty} rd`, G=1):G=be, z=O;
-      const xe=G-O, Be=H.compositeScore>=82?1.5:H.compositeScore>=70?.5:0;
-      X=Number((xe+Be).toFixed(1)), ee=xe>0?`+${xe} rd surplus (Rd ${G} vs Rd ${O} val)`:xe===0?`Fair market value (Rd ${G})`:`${xe} rd overpay (Rd ${G} vs Rd ${O})`
-    }else f.mode==="auction_salary"?(G=$+f.salaryInflation, z=J, X=J-G, ee=X>=0?`+$${X} surplus ($${G} vs $${J})`:`-$${Math.abs(X)} overpay ($${G} vs $${J})`):(G=0, z=H.compositeScore, X=H.compositeScore, ee=`${H.compositeScore}/100 value (${H.tier})`);
+    };
+    const isPitOnly=w.isPitcher&&!w.isHitter;
+    const X=H.compositeScore;
+    const ee=`${H.compositeScore}/100 value (${H.tier})`;
     B.push({
-      entry:p, player:w, evaluation:H, selected:!!(p.selectedKeeper||p.isKeeper)&&k, eligible:k, ineligibleReason:ue, keeperCost:G, marketValue:z, surplusScore:X, surplusLabel:ee, yearsKept:U, draftRoundRaw:j, auctionSalaryRaw:$
-    })
+      entry:p, player:w, evaluation:H, isPitcherGroup:isPitOnly, selected:!!(p.selectedKeeper||p.isKeeper), eligible:!0, keeperCost:0, marketValue:H.compositeScore, surplusScore:X, surplusLabel:ee
+    });
   }
-  B.sort((p, w)=>p.eligible!==w.eligible?p.eligible?-1:1:w.surplusScore-p.surplusScore);
-  const A=B.filter(p=>p.selected), _=Number(A.reduce((p, w)=>p+w.surplusScore, 0).toFixed(1)), g=f.mode==="auction_salary"?A.reduce((p, w)=>p+w.keeperCost, 0):0, d=Math.max(0, f.salaryBudget-g), h=[];
-  if(f.mode==="round_cost") {
-    const p=new Map;
-    for(const w of A) {
-      const H=p.get(w.keeperCost)??[];
-      H.push(w.player.name), p.set(w.keeperCost, H)
-    }
-    p.forEach((w, H)=> {
-      w.length>1&&h.push({round:H,playerNames:w})
-    }), h.sort((w, H)=>w.round-H.round)
-  }
+  B.sort((a, b)=>b.surplusScore-a.surplusScore);
+  const A=B.filter(p=>p.selected);
+  const selectedHitters=A.filter(p=>!p.isPitcherGroup);
+  const selectedPitchers=A.filter(p=>p.isPitcherGroup);
+  const _=Number(A.reduce((sum, w)=>sum+w.surplusScore, 0).toFixed(1));
   return {
-    evaluations:B, selectedKeepers:A, totalSurplus:_, totalSalaryUsed:g, remainingSalary:d, roundConflicts:h, isOverLimit:A.length>f.maxKeepers, isOverBudget:f.mode==="auction_salary"&&g>f.salaryBudget
+    evaluations:B,
+    hitterEvals:B.filter(p=>!p.isPitcherGroup),
+    pitcherEvals:B.filter(p=>p.isPitcherGroup),
+    selectedKeepers:A,
+    selectedHitters,
+    selectedPitchers,
+    maxHittingKeepers:maxHit,
+    maxPitchingKeepers:maxPit,
+    totalMaxKeepers:totalMax,
+    totalSurplus:_,
+    totalSalaryUsed:0,
+    remainingSalary:0,
+    roundConflicts:[],
+    isOverHitterLimit:selectedHitters.length>maxHit,
+    isOverPitcherLimit:selectedPitchers.length>maxPit,
+    isOverLimit:selectedHitters.length>maxHit||selectedPitchers.length>maxPit||A.length>totalMax,
+    isOverBudget:!1
   }
 }
 function Ep(o, y) {
-  const f=o.filter(T=>T.eligible&&(y.mode==="flat_count"||T.surplusScore>-1)).sort((T, B)=>B.surplusScore-T.surplusScore), r=[];
-  let S=0;
-  for(const T of f) {
-    if(r.length>=y.maxKeepers)break;
-    y.mode==="auction_salary"&&S+T.keeperCost>y.salaryBudget*.72||(r.push(T.player.id), S+=T.keeperCost)
-  }
-  return r
+  const maxHit=Math.max(0, Number(y?.maxHittingKeepers??Math.ceil((y?.maxKeepers??10)/2)));
+  const maxPit=Math.max(0, Number(y?.maxPitchingKeepers??Math.floor((y?.maxKeepers??10)/2)));
+  const sorted=[...o].sort((a, b)=>b.surplusScore-a.surplusScore);
+  const topHit=sorted.filter(x=>!x.isPitcherGroup).slice(0, maxHit).map(x=>x.player.id);
+  const topPit=sorted.filter(x=>x.isPitcherGroup).slice(0, maxPit).map(x=>x.player.id);
+  return [...topHit, ...topPit];
 }
 function Lh(o) {
   return!o||o<1||o>20?0:Math.round(92*Math.exp(-.15*(o-1)))
@@ -1869,7 +1874,7 @@ async function smartSyncDrive(cfg,localState,interactive=!0){
     return{action:"pushed",fileId:saved.fileId,loginHint:userEmail||cfg.loginHint||"",state:pushState,syncedAt:saved.syncedAt,remoteUpdatedAt:pushState.updatedAt};
   }
   return{action:"up_to_date",fileId:fid,loginHint:userEmail||cfg.loginHint||"",state:localState,syncedAt:new Date().toISOString(),remoteUpdatedAt:remoteState?.updatedAt||localState?.updatedAt};
-}const ly="rosteriq_mlb_league_v2",ay="rosteriq_gdrive_config_v2",ny="rosteriq_mlb_live_cache_v2";function wp(){const o=new Date,y=o.getDay(),f=y===0?-6:1-y,r=new Date(o);r.setDate(o.getDate()+f);const S=new Date(r);S.setDate(r.getDate()+6);const T=B=>B.toISOString().slice(0,10);return{startDate:T(r),endDate:T(S)}}function iy(){const{startDate:o,endDate:y}=wp();return{version:2,updatedAt:"1970-01-01T00:00:00.000Z",leagueName:"My MLB Keeper League",yahooLeagueId:"",season:new Date().getFullYear(),format:"h2h_categories",enabledCategoryKeys:[...bp],keeperRules:{mode:"round_cost",maxKeepers:5,roundPenalty:1,undraftedRound:15,salaryInflation:5,salaryBudget:260,maxYearsKept:3},teams:[{id:"team-my-squad",name:"My Team",manager:"Me",isUser:!0,wins:0,losses:0,ties:0,faabRemaining:100,waiverPriority:1,roster:[]}],activeMatchup:{opponentTeamId:"",weekNum:1,startDate:o,endDate:y,weekLabel:"Week 1"},weekDateOverrides:{},seasonArchives:[],playerNotes:{},leagueNotes:[],watchlist:[],savedTrades:[]}}function Up(){const o=iy();try{const y=localStorage.getItem(ly);if(!y)return o;const f=JSON.parse(y),r=Array.isArray(f.teams)&&f.teams.length>0?f.teams:o.teams;return r.some(S=>S.isUser)||(r[0].isUser=!0),{...o,...f,teams:r,enabledCategoryKeys:Array.isArray(f.enabledCategoryKeys)&&f.enabledCategoryKeys.length>0?f.enabledCategoryKeys:o.enabledCategoryKeys,keeperRules:{...o.keeperRules,...f.keeperRules??{}},activeMatchup:{...o.activeMatchup,...f.activeMatchup??{}},weekDateOverrides:f.weekDateOverrides??{},seasonArchives:Array.isArray(f.seasonArchives)?f.seasonArchives:[],playerNotes:f.playerNotes??{},leagueNotes:f.leagueNotes??[],watchlist:f.watchlist??[],savedTrades:f.savedTrades??[],yahooPositions:f.yahooPositions??{},draftPlan:{rounds:18,draftSlot:1,snake:!0,syncKeepers:!0,myPicks:{},takenIds:[],queueIds:[],otherKeepers:[],cheatSheet:[],...f.draftPlan??{}}}}catch{return o}}function Hp(o){try{localStorage.setItem(ly,JSON.stringify(o))}catch{}}function Lp(){const m=(document.querySelector('meta[name="google-client-id"]')?.getAttribute("content")||"").trim();let h="";try{const p=new URLSearchParams((window.location.hash||"").replace(/^#/,""));h=(p.get("driveClientId")||"").trim();if(h){p.delete("driveClientId");const r=p.toString();window.history.replaceState(null,"",window.location.pathname+window.location.search+(r?"#"+r:""))}}catch{}const o={clientId:h||m,fileName:"rosteriq-mlb-league.json",autoSync:!0};try{const y=localStorage.getItem(ay),c=y?{...o,...JSON.parse(y)}:o;return h?(c.clientId=h,localStorage.setItem(ay,JSON.stringify(c))):!c.clientId&&m&&(c.clientId=m),c}catch{return o}}function Gh(o){try{localStorage.setItem(ay,JSON.stringify(o))}catch{}}function qp(){try{const o=localStorage.getItem(ny);if(!o)return null;const y=JSON.parse(o);return!Array.isArray(y.players)||y.players.length===0?null:y}catch{return null}}function Yp(o){try{localStorage.setItem(ny,JSON.stringify(o))}catch{}}function Gp(o){return JSON.stringify(o,null,2)}function kp(o){const y=JSON.parse(o);if(!y||typeof y!="object"||!Array.isArray(y.teams))throw new Error("Invalid RosterIQ league backup file.");return{...iy(),...y,version:2,updatedAt:new Date().toISOString()}}
+}const ly="rosteriq_mlb_league_v2",ay="rosteriq_gdrive_config_v2",ny="rosteriq_mlb_live_cache_v2";function wp(){const o=new Date,y=o.getDay(),f=y===0?-6:1-y,r=new Date(o);r.setDate(o.getDate()+f);const S=new Date(r);S.setDate(r.getDate()+6);const T=B=>B.toISOString().slice(0,10);return{startDate:T(r),endDate:T(S)}}function iy(){const{startDate:o,endDate:y}=wp();return{version:2,updatedAt:"1970-01-01T00:00:00.000Z",leagueName:"My MLB Keeper League",yahooLeagueId:"",season:new Date().getFullYear(),format:"h2h_categories",enabledCategoryKeys:[...bp],keeperRules:{mode:"flat_count",maxHittingKeepers:5,maxPitchingKeepers:5,maxKeepers:10},teams:[{id:"team-my-squad",name:"My Team",manager:"Me",isUser:!0,wins:0,losses:0,ties:0,faabRemaining:100,waiverPriority:1,roster:[]}],activeMatchup:{opponentTeamId:"",weekNum:1,startDate:o,endDate:y,weekLabel:"Week 1"},weekDateOverrides:{},seasonArchives:[],playerNotes:{},leagueNotes:[],watchlist:[],savedTrades:[]}}function Up(){const o=iy();try{const y=localStorage.getItem(ly);if(!y)return o;const f=JSON.parse(y),r=Array.isArray(f.teams)&&f.teams.length>0?f.teams:o.teams;const krRaw=f.keeperRules||{};const mh=krRaw.maxHittingKeepers??Math.ceil((krRaw.maxKeepers??10)/2);const mp=krRaw.maxPitchingKeepers??Math.floor((krRaw.maxKeepers??10)/2);return r.some(S=>S.isUser)||(r[0].isUser=!0),{...o,...f,teams:r,enabledCategoryKeys:Array.isArray(f.enabledCategoryKeys)&&f.enabledCategoryKeys.length>0?f.enabledCategoryKeys:o.enabledCategoryKeys,keeperRules:{...o.keeperRules,...krRaw,mode:"flat_count",maxHittingKeepers:mh,maxPitchingKeepers:mp,maxKeepers:mh+mp},activeMatchup:{...o.activeMatchup,...f.activeMatchup??{}},weekDateOverrides:f.weekDateOverrides??{},seasonArchives:Array.isArray(f.seasonArchives)?f.seasonArchives:[],playerNotes:f.playerNotes??{},leagueNotes:f.leagueNotes??[],watchlist:f.watchlist??[],savedTrades:f.savedTrades??[],yahooPositions:f.yahooPositions??{},draftPlan:{rounds:18,draftSlot:1,snake:!0,syncKeepers:!0,myPicks:{},takenIds:[],queueIds:[],otherKeepers:[],cheatSheet:[],...f.draftPlan??{}}}}catch{return o}}function Hp(o){try{localStorage.setItem(ly,JSON.stringify(o))}catch{}}function Lp(){const m=(document.querySelector('meta[name="google-client-id"]')?.getAttribute("content")||"").trim();let h="";try{const p=new URLSearchParams((window.location.hash||"").replace(/^#/,""));h=(p.get("driveClientId")||"").trim();if(h){p.delete("driveClientId");const r=p.toString();window.history.replaceState(null,"",window.location.pathname+window.location.search+(r?"#"+r:""))}}catch{}const o={clientId:h||m,fileName:"rosteriq-mlb-league.json",autoSync:!0};try{const y=localStorage.getItem(ay),c=y?{...o,...JSON.parse(y)}:o;return h?(c.clientId=h,localStorage.setItem(ay,JSON.stringify(c))):!c.clientId&&m&&(c.clientId=m),c}catch{return o}}function Gh(o){try{localStorage.setItem(ay,JSON.stringify(o))}catch{}}function qp(){try{const o=localStorage.getItem(ny);if(!o)return null;const y=JSON.parse(o);return!Array.isArray(y.players)||y.players.length===0?null:y}catch{return null}}function Yp(o){try{localStorage.setItem(ny,JSON.stringify(o))}catch{}}function Gp(o){return JSON.stringify(o,null,2)}function kp(o){const y=JSON.parse(o);if(!y||typeof y!="object"||!Array.isArray(y.teams))throw new Error("Invalid RosterIQ league backup file.");const krRaw=y.keeperRules||{};const mh=krRaw.maxHittingKeepers??Math.ceil((krRaw.maxKeepers??10)/2);const mp=krRaw.maxPitchingKeepers??Math.floor((krRaw.maxKeepers??10)/2);return{...iy(),...y,keeperRules:{...iy().keeperRules,...krRaw,mode:"flat_count",maxHittingKeepers:mh,maxPitchingKeepers:mp,maxKeepers:mh+mp},version:2,updatedAt:new Date().toISOString()}}
 
 export {
   APP_VERSION,

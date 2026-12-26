@@ -1,5 +1,11 @@
 # RosterIQ Changelog
 
+## v2.8.0 — 2026-12-26
+- **Streamlined Flat Keeper Planner (Split Hitters & Pitchers):**
+  - Removed Keeper Format selector (always flat-count), removed Max Years Kept, removed Round Conflicts / Collisions, and removed Draft Round, Years Kept, and Next Cost columns from the Keeper tables.
+  - Split **Max Keepers** into **Max Hitting Keepers** and **Max Pitching Keepers** with separate live KPI counters and Hitter/Pitcher-aware **Auto-Pick**.
+  - Split Keeper Boards into two dedicated cards: **Hitters Keeper Board** and **Pitchers Keeper Board** (with clean sortable columns: `Player`, `Keep?`, `Pos`, `MLB Val`, `ECR`, `Dynasty`, `Verdict`).
+
 ## v2.7.1 — 2026-12-26
 - **Multi-Team Keeper Planner Synced to Draft Planner:** Added a team switcher bar in **Keeper Planner** (showing every league team and its `kept / max` count) so you can toggle keepers, run **Auto-Pick**, or clear keepers on any rival team — keeping every selected player on that team's roster and automatically syncing to **Draft Planner** (removing them from available Position Boards, updating Adjusted ADP, and listing them under League Keepers).
 
