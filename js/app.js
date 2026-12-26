@@ -1,5 +1,5 @@
 /**
- * RosterIQ Application & UI Views (v2.9.4 • 2026-12-26)
+ * RosterIQ Application & UI Views (v2.9.5 • 2026-12-26)
  * ---------------------------------------------------------------------------
  * - AppProvider context with newest-wins Auto-Sync (load, focus, edits/notes, pagehide)
  * - Responsive desktop sidebar & touch-friendly mobile navigation shell
@@ -50,7 +50,7 @@ import {
   Yv,
   Dn,
   Vv
-} from "./vendor.js?v=2.9.4";
+} from "./vendor.js?v=2.9.5";
 
 import {
   APP_VERSION,
@@ -133,7 +133,7 @@ import {
   Yp,
   Gp,
   kp
-} from "./engine.js?v=2.9.4";
+} from "./engine.js?v=2.9.5";
 
 import {
   gradeMetric,
@@ -141,7 +141,7 @@ import {
   getProspectScoutReport,
   fetchPlayerDeepIntel,
   getResearchLinks
-} from "./analytics.js?v=2.9.4";
+} from "./analytics.js?v=2.9.5";
 
 const sy=L.createContext(null);
 function Vp({children:o}) {
@@ -270,9 +270,11 @@ function Vp({children:o}) {
       const K=await xp(F, activeKey);
       f(K), Yp(K), rawSetLeague(le=>le.season===K.season?le:{...le,season:K.season});
       const fpCnt=K.marketData?.ecr?Object.keys(K.marketData.ecr).filter(k=>!k.startsWith("mlbam:")).length:0;
+      const fpProjCnt=K.marketData?.fpProjections?Object.keys(K.marketData.fpProjections).length:0;
       const fgCnt=K.marketData?.fangraphs?Object.keys(K.marketData.fangraphs).length:0;
       const fpLabel=K.marketData?.sourceMode==="fantasypros-api"?"FantasyPros API v2":"FantasyPros Live ECR";
-      j(`Loaded live ${K.season} MLB stats (${K.players.length.toLocaleString()} players)${fpCnt>0?` + ${fpLabel} (${fpCnt})`:""}${fgCnt>0?` + FanGraphs ${K.marketData.fgSystem||""} projections`:""}.`);
+      j(`Loaded live ${K.season} MLB stats (${K.players.length.toLocaleString()} players)${fpCnt>0?` + ${fpLabel} (${fpCnt})`:""}${fpProjCnt>0?` + FP Projections (${fpProjCnt})`:fgCnt>0?` + FanGraphs ${K.marketData.fgSystem||""} projections`:""}.`);
+      if(K.marketWarning&&fpCnt===0)J(K.marketWarning);
     }catch(K){B(K instanceof Error?K.message:"Failed to fetch live MLB stats.")}finally{S(!1)}
   }, []);
   const syncFantasyProsApi=L.useCallback(async (rawKey, rawProxy)=> {
@@ -299,7 +301,7 @@ function Vp({children:o}) {
             `FantasyPros API v2 (${res.counts.ecr})`,
             res.counts.adp>0||Object.keys(mergedMarket.adp||{}).length>0?"FantasyPros Live ADP":null,
             res.counts.dynastyEcr>0?"FantasyPros Dynasty":null,
-            Object.keys(mergedMarket.fangraphs||{}).length>0?`FanGraphs ${mergedMarket.fgSystem||"Live"} Proj`:null,
+            res.counts.projections>0?"FantasyPros Projections":(Object.keys(mergedMarket.fangraphs||{}).length>0?`FanGraphs ${mergedMarket.fgSystem||"Live"} Proj`:null),
             "MLB Fielding (Yahoo Pos)",
             "Prospects Pipeline"
           ].filter(Boolean);
@@ -307,7 +309,7 @@ function Vp({children:o}) {
           Yp(nextDb);
           return nextDb;
         });
-        j(`Synced FantasyPros API v2 (${res.seasonUsed}): ${res.counts.ecr} ECR${res.counts.adp?` • ${res.counts.adp} ADP`:""}${res.counts.dynastyEcr?` • ${res.counts.dynastyEcr} Dynasty`:""}!`);
+        j(`Synced FantasyPros API v2 (${res.seasonUsed}): ${res.counts.ecr} ECR${res.counts.adp?` • ${res.counts.adp} ADP`:""}${res.counts.dynastyEcr?` • ${res.counts.dynastyEcr} Dynasty`:""}${res.counts.projections?` • ${res.counts.projections} Proj`:""}!`);
       }
       return res;
     } finally {
@@ -637,12 +639,26 @@ function ecrChipText(p) {
   if (!p?.ecrRank) return "";
   return p.ecrSource === "Live MLB Model" ? `Est #${p.ecrRank}` : `ECR #${p.ecrRank}`;
 }
+const CF_WORKER_SNIPPET = `export default {
+  async fetch(request) {
+    if (request.method === "OPTIONS") {
+      return new Response(null, { headers: { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "x-api-key, accept", "Access-Control-Allow-Methods": "GET, OPTIONS" } });
+    }
+    const url = new URL(request.url);
+    const upstream = "https://api.fantasypros.com" + url.pathname + url.search;
+    const res = await fetch(upstream, { headers: { "x-api-key": request.headers.get("x-api-key") || "", "Accept": "application/json" } });
+    const headers = new Headers(res.headers);
+    headers.set("Access-Control-Allow-Origin", "*");
+    return new Response(res.body, { status: res.status, headers });
+  }
+};`;
 function FantasyProsApiKeyBox({ compact = !1 }) {
   const { fpApiKey, fpProxyUrl, fpApiBusy, effectiveMarketData, syncFantasyProsApi, clearFantasyProsApiKey } = zl();
   const [draft, setDraft] = L.useState(fpApiKey);
   const [proxyDraft, setProxyDraft] = L.useState(fpProxyUrl);
   const [showKey, setShowKey] = L.useState(!1);
   const [showAdv, setShowAdv] = L.useState(!!fpProxyUrl);
+  const [copiedWorker, setCopiedWorker] = L.useState(!1);
   const [status, setStatus] = L.useState(null);
   L.useEffect(() => { setDraft(fpApiKey); }, [fpApiKey]);
   L.useEffect(() => { setProxyDraft(fpProxyUrl); }, [fpProxyUrl]);
@@ -654,12 +670,14 @@ function FantasyProsApiKeyBox({ compact = !1 }) {
     if (res?.ok) {
       setStatus({
         type: "ok",
-        text: `Connected! Loaded ${res.counts.ecr} official FantasyPros ${res.seasonUsed} ECR${res.counts.adp ? `, ${res.counts.adp} ADP` : ""}${res.counts.dynastyEcr ? `, & ${res.counts.dynastyEcr} Dynasty ranks` : ""}.`,
+        text: `Connected! Loaded ${res.counts.ecr} official FantasyPros ${res.seasonUsed} ECR${res.counts.adp ? `, ${res.counts.adp} ADP` : ""}${res.counts.dynastyEcr ? `, ${res.counts.dynastyEcr} Dynasty` : ""}${res.counts.projections ? `, & ${res.counts.projections} Projections` : ""}.`,
         diagnostics: res.diagnostics || []
       });
     } else if (res?.error) {
+      if (res.isCorsBlocked) setShowAdv(!0);
       setStatus({
         type: res.isCorsBlocked ? "warn" : "err",
+        isCorsBlocked: !!res.isCorsBlocked,
         text: res.error,
         diagnostics: res.diagnostics || []
       });
@@ -688,7 +706,7 @@ function FantasyProsApiKeyBox({ compact = !1 }) {
               s.jsx("button", {
                 type: "button", className: "btn btn-ghost btn-sm", style: { minBlockSize: "auto", padding: "0.1rem 0.35rem", fontSize: "0.72rem" },
                 onClick: () => setShowAdv(v => !v),
-                children: showAdv ? "Hide Proxy" : "CORS Proxy"
+                children: showAdv ? "Hide CORS Setup" : "CORS Proxy"
               }),
               s.jsx("a", {
                 href: "https://api.fantasypros.com/public/v2/docs", target: "_blank", rel: "noreferrer",
@@ -701,7 +719,7 @@ function FantasyProsApiKeyBox({ compact = !1 }) {
       }),
       s.jsx("p", {
         className: "card-subtitle", style: { fontSize: "0.76rem" },
-        children: "Queries /mlb/players (ECR + ADP + MLBAM IDs) and /mlb/{season}/consensus-rankings (Overall + Dynasty) with x-api-key. Stored privately in browser & Google Drive."
+        children: "Uses official /mlb/players, /consensus-rankings (DRAFT, ADP, DYN), /projections (H/P), Yahoo eligibility, & /mlb/news via x-api-key. Stored privately in browser & Google Drive."
       }),
       s.jsxs("div", {
         style: { display: "flex", gap: "0.4rem", flexWrap: "wrap", alignItems: "center" },
@@ -714,7 +732,8 @@ function FantasyProsApiKeyBox({ compact = !1 }) {
             autoComplete: "off",
             spellCheck: !1,
             value: draft,
-            onChange: e => setDraft(e.target.value)
+            onChange: e => setDraft(e.target.value),
+            onBlur: () => { if (draft.trim()) saveFpApiKey(draft); }
           }),
           s.jsx("button", {
             type: "button", className: "btn btn-ghost btn-sm", onClick: () => setShowKey(v => !v),
@@ -731,17 +750,47 @@ function FantasyProsApiKeyBox({ compact = !1 }) {
           })
         ]
       }),
-      showAdv && s.jsxs("label", {
-        style: { display: "flex", flexDirection: "column", gap: "0.2rem", fontSize: "0.75rem" },
+      showAdv && s.jsxs("div", {
+        style: { display: "flex", flexDirection: "column", gap: "0.4rem", padding: "0.55rem 0.65rem", background: "var(--surface-elev)", border: "1px solid var(--border)", borderRadius: "var(--radius-sm)", fontSize: "0.75rem" },
         children: [
-          s.jsx("span", { className: "muted", children: "Optional Personal CORS Proxy URL (e.g. Cloudflare Worker forwarding to api.fantasypros.com — only needed if browser CORS is blocked)" }),
-          s.jsx("input", {
-            type: "url",
-            className: "input",
-            style: { fontFamily: "ui-monospace, SFMono-Regular, monospace", fontSize: "0.78rem" },
-            placeholder: "https://your-worker.workers.dev",
-            value: proxyDraft,
-            onChange: e => setProxyDraft(e.target.value)
+          s.jsx("strong", { children: "Why browser CORS happens & 2 zero-cost fixes:" }),
+          s.jsxs("div", {
+            className: "muted", style: { lineHeight: 1.45 },
+            children: [
+              s.jsx("strong", { children: "1) GitHub Pages Auto-Sync (Recommended, 0 code): " }),
+              "In GitHub Repo → Settings → Secrets and variables → Actions → New secret named ",
+              s.jsx("code", { children: "FANTASYPROS_API_KEY" }),
+              ", then open the Actions tab and click Run workflow on ",
+              s.jsx("code", { children: "Refresh Live FantasyPros & FanGraphs Data" }),
+              ". GitHub fetches directly server-side every morning with zero CORS."
+            ]
+          }),
+          s.jsxs("div", {
+            className: "muted", style: { lineHeight: 1.45 },
+            children: [
+              s.jsx("strong", { children: "2) Instant Browser Sync (Optional Free Cloudflare Worker): " }),
+              "Deploy a free 12-line Worker at workers.cloudflare.com and paste its URL below:"
+            ]
+          }),
+          s.jsxs("div", {
+            style: { display: "flex", gap: "0.4rem", flexWrap: "wrap", alignItems: "center" },
+            children: [
+              s.jsx("input", {
+                type: "url",
+                className: "input",
+                style: { flex: "1 1 200px", fontFamily: "ui-monospace, SFMono-Regular, monospace", fontSize: "0.78rem" },
+                placeholder: "https://your-fp-proxy.workers.dev",
+                value: proxyDraft,
+                onChange: e => setProxyDraft(e.target.value)
+              }),
+              s.jsx("button", {
+                type: "button", className: "btn btn-secondary btn-sm",
+                onClick: async () => {
+                  try { await navigator.clipboard.writeText(CF_WORKER_SNIPPET); setCopiedWorker(!0); setTimeout(() => setCopiedWorker(!1), 2200); } catch {}
+                },
+                children: copiedWorker ? "Copied Worker ✓" : "Copy Worker Code"
+              })
+            ]
           })
         ]
       }),

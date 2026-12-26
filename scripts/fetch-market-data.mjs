@@ -128,6 +128,8 @@ async function main() {
     ecr: counts.ecr > 0 ? ecr : (prev.ecr || {}),
     adp: counts.adp > 0 ? adp : (prev.adp || {}),
     dynastyEcr: counts.dynastyEcr > 0 ? dynastyEcr : (prev.dynastyEcr || {}),
+    fpYahooPos: apiRes?.ok && Object.keys(apiRes.marketData?.fpYahooPos || {}).length > 0 ? apiRes.marketData.fpYahooPos : (prev.fpYahooPos || {}),
+    fpProjections: apiRes?.ok && Object.keys(apiRes.marketData?.fpProjections || {}).length > 0 ? apiRes.marketData.fpProjections : (prev.fpProjections || {}),
     fangraphs: counts.fangraphs > 0 ? fangraphs : (prev.fangraphs || {})
   };
 

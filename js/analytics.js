@@ -1,5 +1,5 @@
 /**
- * RosterIQ Advanced Analytics, Stat Grading, Scouting & Expert Feeds (v2.9.4)
+ * RosterIQ Advanced Analytics, Stat Grading, Scouting & Expert Feeds (v2.9.5)
  * ---------------------------------------------------------------------------
  * - 5-tier color grading scale (Elite / Good / Avg / Below / Poor) for ALL metrics
  * - Advanced metrics: wOBA, xwOBA, Hard-Hit%, Barrel%, Contact%, K%, BB%, wRC+, ISO,
@@ -594,6 +594,37 @@ export async function fetchPlayerDeepIntel(player, season) {
         const broadQuery = `"${cleanName}" (${teamClause}baseball OR MLB OR MiLB OR prospect) when:60d`;
         const extra = normalizeNewsItems(await fetchGoogleNewsItems(broadQuery));
         collected = [...collected, ...extra];
+      }
+      // 2a. Official FantasyPros Player News & Fantasy Impact (GET /mlb/news?MLBAMID={id}) when FP API key is configured
+      if (!isMiLbOnly) {
+        try {
+          const fpKey = (typeof localStorage !== "undefined" ? (localStorage.getItem("rosteriq_fp_api_key_v1") || "") : "").trim();
+          const fpProxy = (typeof localStorage !== "undefined" ? (localStorage.getItem("rosteriq_fp_api_proxy_v1") || "") : "").trim();
+          if (fpKey) {
+            const fpPath = `/mlb/news?MLBAMID=${mlbId}&limit=8`;
+            const directUrl = `https://api.fantasypros.com/public/v2/json${fpPath}`;
+            const fpUrl = fpProxy
+              ? (fpProxy.includes("{url}") ? fpProxy.replace("{url}", encodeURIComponent(directUrl)) : fpProxy.includes("?") ? `${fpProxy}${encodeURIComponent(directUrl)}` : `${fpProxy.replace(/\/+$/, "")}/public/v2/json${fpPath}`)
+              : directUrl;
+            const fpRes = await fetch(fpUrl, { headers: { "x-api-key": fpKey, "Accept": "application/json" } });
+            if (fpRes.ok) {
+              const fpJson = await fpRes.json().catch(() => null);
+              for (const item of fpJson?.items ?? []) {
+                const pubTs = item.created ? Date.parse(String(item.created).replace(" ", "T") + "Z") : 0;
+                if (pubTs >= cutoffMs && item.title) {
+                  const impactStr = item.impact ? ` — Impact: ${String(item.impact).trim()}` : "";
+                  collected.push({
+                    title: `${String(item.title).trim()}${impactStr}`,
+                    source: `FantasyPros${item.author ? ` (${item.author})` : ""}`,
+                    url: item.link || `https://www.mlb.com/player/${mlbId}`,
+                    pubTs,
+                    pubDate: new Date(pubTs).toLocaleDateString()
+                  });
+                }
+              }
+            }
+          }
+        } catch {}
       }
       // Also merge exact-playerId MLB Transactions from last 60 days (immune to homonyms & RSS rate limits)
       if (!isMiLbOnly) {

@@ -1,5 +1,13 @@
 # RosterIQ Changelog
 
+## v2.9.5 — 2026-12-26
+- **Exact OpenAPI 3.1.1 FantasyPros Public API v2 Implementation:**
+  - Fixed `MLBRankingTypes` query parameters to match the official OpenAPI enum (`position=ALL&type=DRAFT`, `type=ADP`, `type=DYN` instead of lowercase `draft`/`dynasty`), plus `/mlb/{season}/rankings` nested `rank.ECR` fallback.
+  - Added official **FantasyPros MLB Projections** (`GET /mlb/{season}/projections?type=preseason&position=H` & `P`, parsing the singular `data.player` array with `ave`/`hrs`/`runs`/`hits`/`qs`/`hd`/`k`/`era`/`whip`/`svh`).
+  - Added automatic **Yahoo Position Eligibility** extraction from FantasyPros `yahoo_positions` / `player_yahoo_positions` (`site_eligibility=Y`).
+  - Added official **FantasyPros Breaking News & Fantasy Impact** (`GET /mlb/news?MLBAMID={id}`) inside Player Card News feeds when an API key is configured.
+  - Added full HTTP error message parsing (`ej.message`), automatic CORS setup drawer with **GitHub Actions `FANTASYPROS_API_KEY` instructions**, and a 1-click **Copy Cloudflare Worker Code** button for live browser sync.
+
 ## v2.9.4 — 2026-12-26
 - **Fixed FantasyPros API v2 `/mlb/players` & `/consensus-rankings` Integration:**
   - Added full support for the official `GET /public/v2/json/mlb/players?ecr=included&show=pos_rank&external_ids=mlbam:yahoo` endpoint (handling both array and object-map `players` responses, extracting `rank_ecr`, `rank_adp`, `rank_ecr_pos`, and exact `mlbam` ID matching).
