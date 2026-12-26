@@ -1,5 +1,12 @@
 # RosterIQ Changelog
 
+## v2.9.3 — 2026-12-26
+- **Official FantasyPros API Key Support (Public API v2):**
+  - Added a masked **FantasyPros API Key (v2)** input with **Save & Sync API**, Show/Hide, Clear, and live status badge inside **Scoreboard → League & Categories Settings** and **Draft Planner → FP API / CSV**.
+  - Connects directly to `api.fantasypros.com/public/v2/json/mlb/{season}/consensus-rankings` (`x-api-key` header) for official Overall & Dynasty ECR (with automatic 2027 → 2026 season detection and clear auth/CORS feedback). Stored privately in browser `localStorage` and synced across Mac & Phone via your private Google Drive file — never committed to GitHub.
+  - Upgraded the daily GitHub Action ([.github/workflows/refresh-market-data.yml](.github/workflows/refresh-market-data.yml)) and [scripts/fetch-market-data.mjs](scripts/fetch-market-data.mjs) to also accept a `FANTASYPROS_API_KEY` GitHub Actions secret for zero-CORS daily server-side refreshes.
+  - Added honest chip labels (`ECR #56` when backed by FantasyPros API/Live/CSV vs `Est #56` when falling back to the local MLB model).
+
 ## v2.9.2 — 2026-12-26
 - **Always-Fresh Live ECR, ADP, Dynasty & FanGraphs Projections:**
   - Removed the stale hardcoded 2026 preseason ECR lookup table (which previously pinned players like Kyle Tucker at #11 despite 2026 performance).

@@ -22,7 +22,8 @@ globalThis.localStorage ??= { getItem: () => null, setItem: () => {}, removeItem
 const {
   parseFantasyProsEcrHtml,
   parseFantasyProsAdpHtml,
-  parseFanGraphsProjections
+  parseFanGraphsProjections,
+  fetchFantasyProsApiData
 } = await import("../js/engine.js");
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -70,17 +71,34 @@ async function fetchFanGraphs() {
 }
 
 async function main() {
-  console.log("Fetching latest live FantasyPros ECR, ADP, Dynasty & FanGraphs projections...");
+  const fpApiKey = (process.env.FANTASYPROS_API_KEY || "").trim();
+  console.log(fpApiKey
+    ? "Fetching latest FantasyPros Public API v2 (authenticated) + ADP + FanGraphs projections..."
+    : "Fetching latest live FantasyPros ECR, ADP, Dynasty & FanGraphs projections...");
+
+  let apiRes = null;
+  if (fpApiKey) {
+    apiRes = await fetchFantasyProsApiData(fpApiKey);
+    if (apiRes.ok) {
+      console.log(`FantasyPros API v2 (${apiRes.seasonUsed}) succeeded:`, apiRes.counts);
+    } else {
+      console.warn("FantasyPros API v2 warning:", apiRes.error);
+    }
+  }
+
   const [ecrHtml, adpHtml, dynHtml, fg] = await Promise.all([
-    fetchText("https://www.fantasypros.com/mlb/rankings/overall.php"),
+    apiRes?.ok ? Promise.resolve(null) : fetchText("https://www.fantasypros.com/mlb/rankings/overall.php"),
     fetchText("https://www.fantasypros.com/mlb/adp/overall.php"),
-    fetchText("https://www.fantasypros.com/mlb/rankings/dynasty-overall.php"),
+    apiRes?.ok && Object.keys(apiRes.marketData?.dynastyEcr || {}).length > 0 ? Promise.resolve(null) : fetchText("https://www.fantasypros.com/mlb/rankings/dynasty-overall.php"),
     fetchFanGraphs()
   ]);
 
-  const ecr = parseFantasyProsEcrHtml(ecrHtml);
-  const adp = parseFantasyProsAdpHtml(adpHtml);
-  const dynastyEcr = parseFantasyProsEcrHtml(dynHtml);
+  const ecr = apiRes?.ok ? apiRes.marketData.ecr : parseFantasyProsEcrHtml(ecrHtml);
+  const htmlAdp = parseFantasyProsAdpHtml(adpHtml);
+  const adp = Object.keys(htmlAdp).length > 0 ? htmlAdp : (apiRes?.marketData?.adp || {});
+  const dynastyEcr = apiRes?.ok && Object.keys(apiRes.marketData?.dynastyEcr || {}).length > 0
+    ? apiRes.marketData.dynastyEcr
+    : parseFantasyProsEcrHtml(dynHtml);
   const fangraphs = fg?.data || {};
 
   const counts = {
@@ -104,7 +122,8 @@ async function main() {
 
   const payload = {
     fetchedAt: new Date().toISOString(),
-    sourceMode: "github-action-daily",
+    sourceMode: apiRes?.ok ? "fantasypros-api" : "github-action-daily",
+    seasonUsed: apiRes?.seasonUsed || prev.seasonUsed || null,
     fgSystem: fg?.system || prev.fgSystem || null,
     ecr: counts.ecr > 0 ? ecr : (prev.ecr || {}),
     adp: counts.adp > 0 ? adp : (prev.adp || {}),

@@ -1,5 +1,5 @@
 /**
- * RosterIQ Application & UI Views (v2.9.2 • 2026-12-26)
+ * RosterIQ Application & UI Views (v2.9.3 • 2026-12-26)
  * ---------------------------------------------------------------------------
  * - AppProvider context with newest-wins Auto-Sync (load, focus, edits/notes, pagehide)
  * - Responsive desktop sidebar & touch-friendly mobile navigation shell
@@ -50,7 +50,7 @@ import {
   Yv,
   Dn,
   Vv
-} from "./vendor.js?v=2.9.2";
+} from "./vendor.js?v=2.9.3";
 
 import {
   APP_VERSION,
@@ -77,6 +77,9 @@ import {
   zp,
   ROSTERIQ_ECR_2027,
   parseFantasyProsCsv,
+  loadFpApiKey,
+  saveFpApiKey,
+  fetchFantasyProsApiData,
   fetchLiveMarketData,
   POS_SCARCITY_BONUS,
   getPlayerScarcity,
@@ -126,7 +129,7 @@ import {
   Yp,
   Gp,
   kp
-} from "./engine.js?v=2.9.2";
+} from "./engine.js?v=2.9.3";
 
 import {
   gradeMetric,
@@ -134,7 +137,7 @@ import {
   getProspectScoutReport,
   fetchPlayerDeepIntel,
   getResearchLinks
-} from "./analytics.js?v=2.9.2";
+} from "./analytics.js?v=2.9.3";
 
 const sy=L.createContext(null);
 function Vp({children:o}) {
@@ -242,15 +245,62 @@ function Vp({children:o}) {
       window.removeEventListener("pagehide", onPageHide);
     };
   }, [g.clientId, g.autoSync, runAutoSyncNow]);
+  const [fpApiBusy, setFpApiBusy]=L.useState(!1);
+  const fpApiKey=(A.fantasyProsApiKey||loadFpApiKey()||"").trim();
+  L.useEffect(()=>{if(A.fantasyProsApiKey)saveFpApiKey(A.fantasyProsApiKey)}, [A.fantasyProsApiKey]);
   const Z=L.useCallback(async F=> {
     S(!0), B(null);
     try {
-      const K=await xp(F);
+      const activeKey=(V.current?.fantasyProsApiKey||loadFpApiKey()||"").trim();
+      const K=await xp(F, activeKey);
       f(K), Yp(K), rawSetLeague(le=>le.season===K.season?le:{...le,season:K.season});
       const fpCnt=K.marketData?.ecr?Object.keys(K.marketData.ecr).length:0;
       const fgCnt=K.marketData?.fangraphs?Object.keys(K.marketData.fangraphs).length:0;
-      j(`Loaded live ${K.season} MLB stats (${K.players.length.toLocaleString()} players)${fpCnt>0?` + FantasyPros Live ECR (${fpCnt})`:""}${fgCnt>0?` + FanGraphs ${K.marketData.fgSystem||""} projections`:""}.`);
+      const fpLabel=K.marketData?.sourceMode==="fantasypros-api"?"FantasyPros API v2":"FantasyPros Live ECR";
+      j(`Loaded live ${K.season} MLB stats (${K.players.length.toLocaleString()} players)${fpCnt>0?` + ${fpLabel} (${fpCnt})`:""}${fgCnt>0?` + FanGraphs ${K.marketData.fgSystem||""} projections`:""}.`);
     }catch(K){B(K instanceof Error?K.message:"Failed to fetch live MLB stats.")}finally{S(!1)}
+  }, []);
+  const syncFantasyProsApi=L.useCallback(async rawKey=> {
+    const clean=saveFpApiKey(rawKey);
+    _(K=>({...K,fantasyProsApiKey:clean}));
+    if(!clean)return { ok:!1, error:"FantasyPros API key cleared." };
+    setFpApiBusy(!0);
+    try {
+      const res=await fetchFantasyProsApiData(clean);
+      if(res.ok&&res.marketData) {
+        f(prev=>{
+          if(!prev)return prev;
+          const mergedMarket={
+            ...res.marketData,
+            adp:Object.keys(res.marketData.adp||{}).length>0?res.marketData.adp:(prev.marketData?.adp||{}),
+            dynastyEcr:Object.keys(res.marketData.dynastyEcr||{}).length>0?res.marketData.dynastyEcr:(prev.marketData?.dynastyEcr||{}),
+            fangraphs:prev.marketData?.fangraphs||{},
+            fgSystem:prev.marketData?.fgSystem||null
+          };
+          const nextSources=[
+            `MLB ${prev.season} Stats`,
+            `FantasyPros API v2 (${res.counts.ecr})`,
+            Object.keys(mergedMarket.adp||{}).length>0?"FantasyPros Live ADP":null,
+            res.counts.dynastyEcr>0?"FantasyPros Dynasty":null,
+            Object.keys(mergedMarket.fangraphs||{}).length>0?`FanGraphs ${mergedMarket.fgSystem||"Live"} Proj`:null,
+            "MLB Fielding (Yahoo Pos)",
+            "Prospects Pipeline"
+          ].filter(Boolean);
+          const nextDb={ ...prev, appVersion:APP_VERSION, fetchedAt:new Date().toISOString(), sources:nextSources, marketData:mergedMarket };
+          Yp(nextDb);
+          return nextDb;
+        });
+        j(`Synced FantasyPros API v2 (${res.seasonUsed}): ${res.counts.ecr} ECR${res.counts.dynastyEcr?` • ${res.counts.dynastyEcr} Dynasty`:""}!`);
+      }
+      return res;
+    } finally {
+      setFpApiBusy(!1);
+    }
+  }, []);
+  const clearFantasyProsApiKey=L.useCallback(()=>{
+    saveFpApiKey("");
+    _(K=>{const nx={...K};delete nx.fantasyProsApiKey;return nx});
+    j("Cleared FantasyPros API key.");
   }, []);
   L.useEffect(()=> {
     let sess=!1;
@@ -554,7 +604,7 @@ function Vp({children:o}) {
         ...K, yahooPositions: {
           ...(K.yahooPositions||{}), ...mapObj
         }
-      })), setCustomEcr:data=>_(K=>({...K,customEcr:data})), clearCustomEcr:()=>_(K=>{const nx={...K};delete nx.customEcr;return nx}), isLoadingMlb:r, mlbError:T, refreshMlbStats:Z, league:A, userTeam:Se, enabledCategories:ye, playerEvals:tt, teamProfiles:Q, fantasySchedule, selectedWeek, setWeekDates, resetWeekDates, liveMatchup:v, isLoadingMatchupRange:ue, refreshMatchupRangeStats:ce, activeTab:z, setActiveTab:X, rosterSubDefault, setRosterSubDefault, inspectedPlayer:ee, setInspectedPlayer:he, isDriveModalOpen:be, setDriveModalOpen:xe, isArchiveModalOpen, setArchiveModalOpen, updateLeagueMeta:I, updateActiveMatchup:fe, addTeam:ht, renameTeam:Yt, updateTeamRecord:Ct, setUserTeamId:ft, deleteTeam:nt, assignPlayerToTeam:Le, bulkImportPlayers:Rt, swapWaiverPlayer:ml, executeTradeShift:Gt, updateKeeperRules:R, updateRosterEntryMeta:pe, applyKeeperSelectionIds:qe, getPlayerNote:He, upsertPlayerNote:dt, deletePlayerNote:On, clearAllPlayerNotes, addLeagueNote:Li, deleteLeagueNote:hl, clearAllLeagueNotes, isWatchlisted:Rn, toggleWatchlist:Bn, clearAllWatchlist, clearAllNotesAndWatchlist, archiveAndRolloverSeason, restoreSeasonArchive, deleteSeasonArchive, saveTradeScenario:vu, deleteTradeScenario:qi, replaceLeagueState:wn, driveConfig:g, updateDriveConfig:ae, isDriveBusy:h, driveSignedIn:w, syncStatus, notice:U, errorMsg:O, clearMessages:Un, syncSmartDrive, syncSaveToDrive:Ee, syncLoadFromDrive:P, disconnectDrive:je, pendingTradeDraft:Be, setPendingTradeDraft:oe
+      })), setCustomEcr:data=>_(K=>({...K,customEcr:data})), clearCustomEcr:()=>_(K=>{const nx={...K};delete nx.customEcr;return nx}), fpApiKey, fpApiBusy, syncFantasyProsApi, clearFantasyProsApiKey, isLoadingMlb:r, mlbError:T, refreshMlbStats:Z, league:A, userTeam:Se, enabledCategories:ye, playerEvals:tt, teamProfiles:Q, fantasySchedule, selectedWeek, setWeekDates, resetWeekDates, liveMatchup:v, isLoadingMatchupRange:ue, refreshMatchupRangeStats:ce, activeTab:z, setActiveTab:X, rosterSubDefault, setRosterSubDefault, inspectedPlayer:ee, setInspectedPlayer:he, isDriveModalOpen:be, setDriveModalOpen:xe, isArchiveModalOpen, setArchiveModalOpen, updateLeagueMeta:I, updateActiveMatchup:fe, addTeam:ht, renameTeam:Yt, updateTeamRecord:Ct, setUserTeamId:ft, deleteTeam:nt, assignPlayerToTeam:Le, bulkImportPlayers:Rt, swapWaiverPlayer:ml, executeTradeShift:Gt, updateKeeperRules:R, updateRosterEntryMeta:pe, applyKeeperSelectionIds:qe, getPlayerNote:He, upsertPlayerNote:dt, deletePlayerNote:On, clearAllPlayerNotes, addLeagueNote:Li, deleteLeagueNote:hl, clearAllLeagueNotes, isWatchlisted:Rn, toggleWatchlist:Bn, clearAllWatchlist, clearAllNotesAndWatchlist, archiveAndRolloverSeason, restoreSeasonArchive, deleteSeasonArchive, saveTradeScenario:vu, deleteTradeScenario:qi, replaceLeagueState:wn, driveConfig:g, updateDriveConfig:ae, isDriveBusy:h, driveSignedIn:w, syncStatus, notice:U, errorMsg:O, clearMessages:Un, syncSmartDrive, syncSaveToDrive:Ee, syncLoadFromDrive:P, disconnectDrive:je, pendingTradeDraft:Be, setPendingTradeDraft:oe
     }, children:o
   })
 }
@@ -562,6 +612,90 @@ function zl() {
   const o=L.useContext(sy);
   if(!o)throw new Error("useApp must be used inside AppProvider");
   return o
+}
+function ecrChipText(p) {
+  if (!p?.ecrRank) return "";
+  return p.ecrSource === "Live MLB Model" ? `Est #${p.ecrRank}` : `ECR #${p.ecrRank}`;
+}
+function FantasyProsApiKeyBox({ compact = !1 }) {
+  const { fpApiKey, fpApiBusy, syncFantasyProsApi, clearFantasyProsApiKey, mlbDb } = zl();
+  const [draft, setDraft] = L.useState(fpApiKey);
+  const [showKey, setShowKey] = L.useState(!1);
+  const [status, setStatus] = L.useState(null);
+  L.useEffect(() => { setDraft(fpApiKey); }, [fpApiKey]);
+  const isApiLive = mlbDb?.marketData?.sourceMode === "fantasypros-api" && Object.keys(mlbDb?.marketData?.ecr || {}).length > 0;
+  const handleSave = async () => {
+    setStatus(null);
+    const res = await syncFantasyProsApi(draft);
+    if (res?.ok) {
+      setStatus({ type: "ok", text: `Connected! Loaded ${res.counts.ecr} official FantasyPros ${res.seasonUsed} ECR${res.counts.dynastyEcr ? ` & ${res.counts.dynastyEcr} Dynasty ranks` : ""}.` });
+    } else if (res?.error) {
+      setStatus({ type: res.isCorsBlocked ? "warn" : "err", text: res.error });
+    }
+  };
+  return s.jsxs("div", {
+    style: { display: "flex", flexDirection: "column", gap: "0.45rem", ...(compact ? {} : { padding: "0.65rem 0.75rem", background: "var(--surface)", border: "1px solid var(--border)", borderRadius: "var(--radius-sm)" }) },
+    children: [
+      s.jsxs("div", {
+        style: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.5rem", flexWrap: "wrap" },
+        children: [
+          s.jsxs("span", {
+            style: { fontSize: "0.82rem", fontWeight: 700, display: "inline-flex", alignItems: "center", gap: "0.4rem" },
+            children: [
+              "FantasyPros API Key (v2)",
+              isApiLive
+                ? s.jsx("span", { className: "badge badge-green", children: "API Active" })
+                : fpApiKey
+                  ? s.jsx("span", { className: "badge badge-sky", children: "Key Saved" })
+                  : s.jsx("span", { className: "badge badge-neutral", children: "Optional" })
+            ]
+          }),
+          s.jsx("a", {
+            href: "https://secure.fantasypros.com/api-keys/request/", target: "_blank", rel: "noreferrer",
+            style: { fontSize: "0.74rem", color: "var(--sky)", display: "inline-flex", alignItems: "center", gap: "0.2rem", textDecoration: "none" },
+            children: [s.jsx(oy, { size: 12 }), " Get API Key"]
+          })
+        ]
+      }),
+      s.jsx("p", {
+        className: "card-subtitle", style: { fontSize: "0.76rem" },
+        children: "Uses official api.fantasypros.com/public/v2/json (x-api-key) for live Overall & Dynasty ECR. Stored privately in your browser & Google Drive sync (never committed to GitHub)."
+      }),
+      s.jsxs("div", {
+        style: { display: "flex", gap: "0.4rem", flexWrap: "wrap", alignItems: "center" },
+        children: [
+          s.jsx("input", {
+            type: showKey ? "text" : "password",
+            className: "input",
+            style: { flex: "1 1 200px", fontFamily: "ui-monospace, SFMono-Regular, monospace", fontSize: "0.82rem" },
+            placeholder: "Paste your FantasyPros x-api-key…",
+            autoComplete: "off",
+            spellCheck: !1,
+            value: draft,
+            onChange: e => setDraft(e.target.value)
+          }),
+          s.jsx("button", {
+            type: "button", className: "btn btn-ghost btn-sm", onClick: () => setShowKey(v => !v),
+            children: showKey ? "Hide" : "Show"
+          }),
+          s.jsx("button", {
+            type: "button", className: "btn btn-primary btn-sm", disabled: fpApiBusy || !draft.trim(), onClick: handleSave,
+            children: fpApiBusy ? "Syncing…" : "Save & Sync API"
+          }),
+          fpApiKey && s.jsx("button", {
+            type: "button", className: "btn btn-ghost btn-sm text-rose", disabled: fpApiBusy,
+            onClick: () => { clearFantasyProsApiKey(); setDraft(""); setStatus({ type: "ok", text: "API key removed." }); },
+            children: "Clear"
+          })
+        ]
+      }),
+      status && s.jsx("div", {
+        className: `kpi-sub ${status.type === "ok" ? "text-green" : status.type === "err" ? "text-rose" : "text-amber"}`,
+        style: { fontSize: "0.76rem", lineHeight: 1.4 },
+        children: status.text
+      })
+    ]
+  });
 }
 function MobilePlayerChips({ player, evaluation, extraChips }) {
   if (!player) return null;
@@ -574,7 +708,7 @@ function MobilePlayerChips({ player, evaluation, extraChips }) {
       player.age && s.jsxs("span", { className: "badge badge-neutral tabular", children: ["Age ", player.age] }),
       g && s.jsxs("span", { className: `badge ${scoreGradeChipClass(g.expectedScore)}`, children: ["Grade ", g.overallGrade] }),
       g && s.jsx("span", { className: `badge ${signalBadgeClass(g.signal)}`, children: g.signal }),
-      player.ecrRank && s.jsxs("span", { className: "badge badge-sky tabular", children: ["ECR #", player.ecrRank] }),
+      player.ecrRank && s.jsx("span", { className: `badge ${player.ecrSource === "Live MLB Model" ? "badge-neutral" : "badge-sky"} tabular`, title: player.ecrSource || "ECR", children: ecrChipText(player) }),
       player.adp && s.jsxs("span", { className: "badge badge-neutral tabular", children: ["ADP ", player.adp] }),
       player.scarcityLabel && player.scarcityBonus > 0 && s.jsxs("span", {
         className: "badge badge-purple", children: [player.scarcityLabel, " (+", player.scarcityBonus, ")"]
@@ -1388,7 +1522,7 @@ function Xv() {
               className:`badge ${scoreGradeChipClass(grades.expectedScore)}`, children:["Grade ", grades.overallGrade]
             }), grades&&s.jsx("span", {
               className:`badge ${signalBadgeClass(grades.signal)}`, children:grades.signal
-            }), f.ecrRank&&s.jsxs("span", {className:"badge badge-sky tabular",title:`${f.ecrSource||"Live ECR"}${f.ecrMin&&f.ecrMax?` • Expert range #${f.ecrMin}–#${f.ecrMax}`:""}${f.posRank?` • ${f.posRank}`:""}`,children:["ECR #",f.ecrRank]}), f.adp&&s.jsxs("span", {className:"badge badge-neutral tabular",title:`ADP Source: ${f.adpSource||"Live Consensus"}`,children:["ADP ",f.adp]}), f.scarcityLabel&&f.scarcityBonus>0&&s.jsxs("span", {
+            }), f.ecrRank&&s.jsx("span", {className:`badge ${f.ecrSource==="Live MLB Model"?"badge-neutral":"badge-sky"} tabular`,title:`${f.ecrSource||"Live ECR"}${f.ecrMin&&f.ecrMax?` • Expert range #${f.ecrMin}–#${f.ecrMax}`:""}${f.posRank?` • ${f.posRank}`:""}`,children:ecrChipText(f)}), f.adp&&s.jsxs("span", {className:"badge badge-neutral tabular",title:`ADP Source: ${f.adpSource||"Live Consensus"}`,children:["ADP ",f.adp]}), f.scarcityLabel&&f.scarcityBonus>0&&s.jsxs("span", {
               className:"badge badge-purple", children:[f.scarcityLabel, " (+", f.scarcityBonus, ")"]
             }), f.dynastyScore&&s.jsxs("span", {
               className:"badge badge-amber tabular", children:["Dynasty ", f.dynastyScore, "/100 (#", f.dynastyRank, ")"]
@@ -2383,6 +2517,7 @@ function Jv() {
             })]
           })]
         }),
+        s.jsx(FantasyProsApiKeyBox, {}),
         s.jsxs("div", {
           children:[s.jsxs("div", {
             className:"kpi-label", style:{marginBottom:"0.4rem"}, children:["Active MLB Scoring Categories (", r.length, ")"]
@@ -4771,7 +4906,7 @@ function d1() {
           className:"kpi-tile", children:[
           s.jsx("span", {className:"kpi-label",children:"Live ECR & Rankings"}),
           s.jsx("span", {
-            className:"kpi-value", style:{fontSize:"0.92rem"}, children:f.customEcr?.count>0?`FP CSV (${f.customEcr.count})`:mlbDb?.marketData?.ecr&&Object.keys(mlbDb.marketData.ecr).length>0?`FantasyPros (${Object.keys(mlbDb.marketData.ecr).length})`:"Live MLB Model"
+            className:"kpi-value", style:{fontSize:"0.92rem"}, children:f.customEcr?.count>0?`FP CSV (${f.customEcr.count})`:mlbDb?.marketData?.ecr&&Object.keys(mlbDb.marketData.ecr).length>0?`${mlbDb.marketData.sourceMode==="fantasypros-api"?"FP API v2":"FantasyPros"} (${Object.keys(mlbDb.marketData.ecr).length})`:"Live MLB Model"
           }),
           s.jsxs("div", {
             className:"filter-row", style:{marginTop:"0.2rem",gap:"0.3rem"}, children:[
@@ -4779,7 +4914,7 @@ function d1() {
               type:"button", className:"btn btn-secondary btn-sm", disabled:isLoadingMlb, onClick:()=>void refreshMlbStats(mlbDb?.season), children:isLoadingMlb?"Refreshing…":"Refresh Live"
             }),
             s.jsx("button", {
-              type:"button", className:"btn btn-ghost btn-sm", onClick:()=>setShowEcrBox(v=>!v), children:showEcrBox?"Hide CSV":"FP CSV"
+              type:"button", className:"btn btn-ghost btn-sm", onClick:()=>setShowEcrBox(v=>!v), children:showEcrBox?"Hide API/CSV":"FP API / CSV"
             }),
             s.jsx("button", {
               type:"button", className:"btn btn-ghost btn-sm", onClick:()=>setShowYahooBox(v=>!v), children:showYahooBox?"Hide Pos":"Yahoo Pos"
@@ -4788,11 +4923,13 @@ function d1() {
         })]
       }), showEcrBox&&s.jsxs("div", {
         style: {
-          background:"var(--surface-elev)", border:"1px solid var(--border)", borderRadius:"var(--radius-md)", padding:"0.75rem", display:"flex", flexDirection:"column", gap:"0.5rem"
+          background:"var(--surface-elev)", border:"1px solid var(--border)", borderRadius:"var(--radius-md)", padding:"0.85rem", display:"flex", flexDirection:"column", gap:"0.7rem"
         }, children:[
+        s.jsx(FantasyProsApiKeyBox, { compact:!0 }),
+        s.jsx("hr", { style:{border:"none",borderTop:"1px solid var(--border)",margin:"0.1rem 0"} }),
         s.jsxs("div", {
           style:{display:"flex",alignItems:"center",justifyContent:"space-between",gap:"0.5rem",flexWrap:"wrap"}, children:[
-            s.jsx("strong", {style:{fontSize:"0.86rem"},children:"Import Latest FantasyPros ECR / ADP CSV"}),
+            s.jsx("strong", {style:{fontSize:"0.84rem"},children:"Or Import FantasyPros ECR / ADP CSV"}),
             s.jsx("a", {
               href:"https://www.fantasypros.com/mlb/rankings/overall.php", target:"_blank", rel:"noreferrer", className:"btn btn-ghost btn-sm", style:{textDecoration:"none"}, children:"Open FantasyPros ↗"
             })

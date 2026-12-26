@@ -22,6 +22,8 @@ jobs:
           node-version: "22"
 
       - name: Fetch latest FantasyPros ECR/ADP/Dynasty & FanGraphs projections
+        env:
+          FANTASYPROS_API_KEY: ${{ secrets.FANTASYPROS_API_KEY }}
         run: node scripts/fetch-market-data.mjs
 
       - name: Commit updated live market snapshot
