@@ -1,5 +1,8 @@
 # RosterIQ Changelog
 
+## v2.8.1 — 2026-12-26
+- **Keeper-vs-Keeper Category Rankings:** Combined 2027 Projected Keeper Stats cards (in Keeper Planner and Draft Planner) now rank each category strictly against the **kept players** on other league teams (ignoring unkept roster players and 0-keeper teams), displaying a color-coded `#Rank/Total` pill right on each stat card and calibrating Strong / Balanced / Need status and strength bars relative to the keeper field.
+
 ## v2.8.0 — 2026-12-26
 - **Streamlined Flat Keeper Planner (Split Hitters & Pitchers):**
   - Removed Keeper Format selector (always flat-count), removed Max Years Kept, removed Round Conflicts / Collisions, and removed Draft Round, Years Kept, and Next Cost columns from the Keeper tables.

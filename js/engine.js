@@ -1,5 +1,5 @@
 /**
- * RosterIQ Core Engine (v2.8.0 • 2026-12-26)
+ * RosterIQ Core Engine (v2.8.1 • 2026-12-26)
  * ---------------------------------------------------------------------------
  * - Multi-source live MLB Stats API loader (current + prior season + fielding + sabermetrics)
  * - 2027 Multi-Year Projections & Top 56 MLB Prospects Pool
@@ -11,9 +11,9 @@
 import {
   computePlayerGrades,
   getProspectScoutReport
-} from "./analytics.js?v=2.8.0";
+} from "./analytics.js?v=2.8.1";
 
-const APP_VERSION = "2.8.0";
+const APP_VERSION = "2.8.1";
 const APP_BUILD_DATE = "2026-12-26";
 
 const _n="https://statsapi.mlb.com/api/v1",
@@ -926,8 +926,8 @@ function format2027Line(p) {
   }
   return[`${st.HR??0} HR`, `${st.RBI??0} RBI`, `${st.R??0} R`, `${st.SB??0} SB`, `.${String(Math.round((st.AVG??0)*1e3)).padStart(3,"0")} AVG`].join(" • ");
 }
-function computeKeeperCoreAnalysis(keeperPlayers, enabledCats, playerEvals) {
-  const totals={}, catAnalysis=[];
+function computeKeeperTotals(keeperPlayers) {
+  const totals={};
   let totalAb=0, totalPa=0, totalIp=0, hitSumAvg=0, hitSumObp=0, hitSumSlg=0, pitchSumEr=0, pitchSumWh=0;
   let hitterCount=0, pitcherCount=0;
   for(const p of keeperPlayers) {
@@ -958,6 +958,61 @@ function computeKeeperCoreAnalysis(keeperPlayers, enabledCats, playerEvals) {
   totals.OPS=Number((totals.OBP+totals.SLG).toFixed(3));
   totals.ERA=totalIp>0?Number((pitchSumEr*9/totalIp).toFixed(2)):0;
   totals.WHIP=totalIp>0?Number((pitchSumWh/totalIp).toFixed(2)):0;
+  return { totals, hitterCount, pitcherCount, totalAb, totalPa, totalIp:Number(totalIp.toFixed(1)) };
+}
+function computeKeeperCoreAnalysis(keeperPlayers, enabledCats, playerEvals, leagueContext) {
+  const base=computeKeeperTotals(keeperPlayers);
+  const { totals, hitterCount, pitcherCount, totalPa, totalIp }=base;
+  const catAnalysis=[];
+  // Compare ONLY kept players across league teams (ignore unkept roster players and 0-keeper teams)
+  const comparedCohorts=[];
+  if(leagueContext?.teams&&leagueContext?.playersById) {
+    const { teams, playersById, activeTeamId, otherKeepers }=leagueContext;
+    const seenIds=new Set;
+    const byName=new Map;
+    let activeIncluded=!1;
+    for(const t of teams) {
+      const isActive=activeTeamId?t.id===activeTeamId:!!t.isUser;
+      const kept=isActive
+        ? keeperPlayers.filter(Boolean)
+        : (t.roster||[]).filter(e=>e.selectedKeeper||e.isKeeper).map(e=>playersById.get(e.playerId)).filter(Boolean);
+      for(const pl of kept)seenIds.add(pl.id);
+      const cohort={ teamId:t.id, teamName:t.name, isActive, players:[...kept] };
+      if(isActive)activeIncluded=!0;
+      byName.set(String(t.name||"").trim().toLowerCase(), cohort);
+      comparedCohorts.push(cohort);
+    }
+    if(!activeIncluded&&keeperPlayers.length>0) {
+      comparedCohorts.push({ teamId:activeTeamId||"active", teamName:"Active Team", isActive:!0, players:[...keeperPlayers] });
+      for(const pl of keeperPlayers)seenIds.add(pl.id);
+    }
+    for(const k of otherKeepers||[]) {
+      if(!k?.playerId||seenIds.has(k.playerId))continue;
+      const pl=playersById.get(k.playerId);
+      if(!pl)continue;
+      seenIds.add(pl.id);
+      const nm=String(k.teamName||"Other Team").trim();
+      const key=nm.toLowerCase();
+      let cohort=byName.get(key);
+      if(!cohort) {
+        cohort={ teamId:`manual-${key}`, teamName:nm||"Other Team", isActive:!1, players:[] };
+        byName.set(key, cohort);
+        comparedCohorts.push(cohort);
+      }
+      cohort.players.push(pl);
+    }
+  }
+  const activeCohorts=comparedCohorts
+    .filter(c=>c.players.length>0)
+    .map(c=>({ ...c, ...(c.isActive?base:computeKeeperTotals(c.players)) }));
+  const comparedTeamsCount=activeCohorts.length;
+  const metricFor=(cohort, cat)=> {
+    if(cat.isRate) {
+      const vol=cat.group==="batting"?cohort.totalAb:cohort.totalIp;
+      if(vol<=0)return null;
+    }
+    return cohort.totals[cat.key]??0;
+  };
   for(const c of enabledCats) {
     let zSum=0, cnt=0;
     for(const p of keeperPlayers) {
@@ -969,18 +1024,63 @@ function computeKeeperCoreAnalysis(keeperPlayers, enabledCats, playerEvals) {
     }
     const isHit=c.group==="batting";
     const groupCnt=isHit?hitterCount:pitcherCount;
-    // Penalize categories with zero contributors (e.g. 0 closers -> weak SV)
     const val=totals[c.key]??0;
     let score=cnt>0?zSum/Math.max(1, Math.sqrt(cnt)):-2.2;
     if(!c.isRate&&val===0)score=-2.4;
     else if(c.key==="SV"&&val<15)score=Math.min(score, -1.1);
     else if(c.key==="SB"&&val<30&&hitterCount>=3)score=Math.min(score, -.8);
     else if(groupCnt===0)score=-2.5;
-    const status=score>=.85?"Strong":score<=-.45?"Weak":"Balanced";
-    catAnalysis.push({cat:c,value:val,zScore:Number(score.toFixed(2)),status});
+
+    let status=score>=.85?"Strong":score<=-.45?"Weak":"Balanced";
+    let rank=null, isTied=!1, rankPct=Math.round(Bi((score+2.5)/5*100, 8, 100)), leagueAvg=null, leaderVal=null;
+    if(comparedTeamsCount>=2) {
+      const activeC=activeCohorts.find(x=>x.isActive)||base;
+      const myMetric=metricFor(activeC, c);
+      let better=0, tied=0;
+      const validVals=[];
+      for(const other of activeCohorts) {
+        const om=metricFor(other, c);
+        if(om!==null)validVals.push(om);
+        if(other.isActive)continue;
+        if(myMetric===null) {
+          if(om!==null)better++;
+          else tied++;
+        } else if(om===null) {
+          // Active team has a valid stat while rival has none -> active ranks ahead
+        } else if(Math.abs(om-myMetric)<=1e-6) {
+          tied++;
+        } else if(c.higherIsBetter?om>myMetric:om<myMetric) {
+          better++;
+        }
+      }
+      rank=better+1;
+      isTied=tied>0;
+      if(validVals.length>0) {
+        leagueAvg=validVals.reduce((s, v)=>s+v, 0)/validVals.length;
+        leaderVal=c.higherIsBetter?Math.max(...validVals):Math.min(...validVals);
+      }
+      const pct=(comparedTeamsCount-rank)/Math.max(1, comparedTeamsCount-1);
+      if(myMetric===null) {
+        status="Weak";
+        rankPct=8;
+      } else if(!c.isRate&&val===0&&better>0) {
+        status="Weak";
+        rankPct=10;
+      } else if(!c.isRate&&val===0&&better===0) {
+        status="Balanced";
+        rankPct=50;
+      } else {
+        status=pct>=.65?"Strong":pct<=.35?"Weak":"Balanced";
+        rankPct=Math.round(12+pct*88);
+      }
+    }
+    catAnalysis.push({
+      cat:c, value:val, zScore:Number(score.toFixed(2)), status,
+      rank, rankTotal:comparedTeamsCount, isTied, rankPct, leagueAvg, leaderVal
+    });
   }
-  const strongCats=catAnalysis.filter(x=>x.status==="Strong").sort((a, b)=>b.zScore-a.zScore);
-  const weakCats=catAnalysis.filter(x=>x.status==="Weak").sort((a, b)=>a.zScore-b.zScore);
+  const strongCats=catAnalysis.filter(x=>x.status==="Strong").sort((a, b)=>comparedTeamsCount>=2?((a.rank??99)-(b.rank??99)||(b.zScore-a.zScore)):(b.zScore-a.zScore));
+  const weakCats=catAnalysis.filter(x=>x.status==="Weak").sort((a, b)=>comparedTeamsCount>=2?((b.rank??0)-(a.rank??0)||(a.zScore-b.zScore)):(a.zScore-b.zScore));
   // Positional coverage against standard fantasy starting lineup
   const targets=[{
     pos:"C", need:1
@@ -1004,7 +1104,7 @@ function computeKeeperCoreAnalysis(keeperPlayers, enabledCats, playerEvals) {
     return{pos:t.pos,need:t.need,have,missing:Math.max(0,t.need-have)};
   });
   return {
-    totals, catAnalysis, strongCats, weakCats, posCoverage, hitterCount, pitcherCount, totalPa, totalIp:Number(totalIp.toFixed(1))
+    totals, catAnalysis, strongCats, weakCats, posCoverage, hitterCount, pitcherCount, totalPa, totalIp, comparedTeamsCount
   };
 }
 function qa(o, y, f, r) {

@@ -1,5 +1,5 @@
 /**
- * RosterIQ Application & UI Views (v2.8.0 • 2026-12-26)
+ * RosterIQ Application & UI Views (v2.8.1 • 2026-12-26)
  * ---------------------------------------------------------------------------
  * - AppProvider context with newest-wins Auto-Sync (load, focus, edits/notes, pagehide)
  * - Responsive desktop sidebar & touch-friendly mobile navigation shell
@@ -50,7 +50,7 @@ import {
   Yv,
   Dn,
   Vv
-} from "./vendor.js?v=2.8.0";
+} from "./vendor.js?v=2.8.1";
 
 import {
   APP_VERSION,
@@ -123,7 +123,7 @@ import {
   Yp,
   Gp,
   kp
-} from "./engine.js?v=2.8.0";
+} from "./engine.js?v=2.8.1";
 
 import {
   gradeMetric,
@@ -131,7 +131,7 @@ import {
   getProspectScoutReport,
   fetchPlayerDeepIntel,
   getResearchLinks
-} from "./analytics.js?v=2.8.0";
+} from "./analytics.js?v=2.8.1";
 
 const sy=L.createContext(null);
 function Vp({children:o}) {
@@ -556,11 +556,22 @@ function zl() {
   if(!o)throw new Error("useApp must be used inside AppProvider");
   return o
 }
-function KeeperCorePanel({keeperPlayers,enabledCats,playerEvals,title}) {
-  const info=L.useMemo(()=>computeKeeperCoreAnalysis(keeperPlayers, enabledCats, playerEvals), [keeperPlayers, enabledCats, playerEvals]);
+function KeeperCorePanel({keeperPlayers,enabledCats,playerEvals,title,teams,playersById,activeTeamId,otherKeepers}) {
+  const ctx=zl();
+  const leagueTeams=teams??ctx.league?.teams;
+  const pMap=playersById??ctx.playersById;
+  const extraKeepers=otherKeepers??ctx.league?.draftPlan?.otherKeepers;
+  const targetTeamId=activeTeamId??ctx.userTeam?.id;
+  const info=L.useMemo(()=>computeKeeperCoreAnalysis(
+    keeperPlayers,
+    enabledCats,
+    playerEvals,
+    leagueTeams&&pMap?{ teams:leagueTeams, playersById:pMap, activeTeamId:targetTeamId, otherKeepers:extraKeepers }:void 0
+  ), [keeperPlayers, enabledCats, playerEvals, leagueTeams, pMap, targetTeamId, extraKeepers]);
   if(keeperPlayers.length===0)return null;
   const fmt=(c, v)=>c.isRate?(c.decimals===3?String(v.toFixed(3)).replace(/^0/, ""):v.toFixed(c.decimals??2)):Math.round(v).toLocaleString();
   const openPos=info.posCoverage.filter(x=>x.missing>0);
+  const rankedMode=info.comparedTeamsCount>=2;
   return s.jsxs("section", {
     className:"card", children:[
     s.jsxs("div", {
@@ -571,7 +582,13 @@ function KeeperCorePanel({keeperPlayers,enabledCats,playerEvals,title}) {
           className:"card-title", style:{fontSize:"0.98rem"}, children:[s.jsx(gu, {size:16,className:"text-sky"}), title||`Keeper Core 2027 Projected Stats & Draft Needs (${keeperPlayers.length} Keepers)`]
         }),
         s.jsxs("p", {
-          className:"card-subtitle", children:[info.hitterCount, " Hitters (", info.totalPa.toLocaleString(), " proj PA) • ", info.pitcherCount, " Pitchers (", info.totalIp, " proj IP)"]
+          className:"card-subtitle", children:[
+            info.hitterCount, " Hitters (", info.totalPa.toLocaleString(), " proj PA) • ",
+            info.pitcherCount, " Pitchers (", info.totalIp, " proj IP)",
+            rankedMode
+              ? ` • Ranked vs ${info.comparedTeamsCount} teams' keepers`
+              : " • Select keepers on other teams to rank against them"
+          ]
         })]
       }),
       s.jsxs("div", {
@@ -598,29 +615,43 @@ function KeeperCorePanel({keeperPlayers,enabledCats,playerEvals,title}) {
     s.jsxs("div", {
       style:{display:"flex",flexDirection:"column",gap:"0.4rem"}, children:[
       s.jsx("div", {
-        className:"kpi-label", children:"Combined 2027 Projected Keeper Stats (Green = Strong • Red = Weak / Need)"
+        className:"kpi-label", children:rankedMode
+          ? `Combined 2027 Projected Keeper Stats — Ranked vs ${info.comparedTeamsCount} Teams' Keepers (Green = Strong • Red = Weak / Need)`
+          : "Combined 2027 Projected Keeper Stats (Select Other Teams' Keepers to Rank)"
       }),
       s.jsx("div", {
-        className:"category-board", children:info.catAnalysis.map(x=>s.jsxs("div", {
-          className:`cat-tile ${x.status==="Strong"?"win":x.status==="Weak"?"loss":""}`, children:[
-          s.jsxs("div", {
-            className:"cat-tile-top", children:[
-            s.jsx("span", {children:x.cat.key}),
-            s.jsx("span", {
-              className:x.status==="Strong"?"text-green":x.status==="Weak"?"text-rose":"muted", children:x.status==="Weak"?"Need":x.status
+        className:"category-board", children:info.catAnalysis.map(x=>{
+          const rankLabel=x.rank!==null?`${x.isTied?"T":""}#${x.rank}/${x.rankTotal}`:null;
+          const rankTip=x.rank!==null
+            ? `${x.cat.key}: ${fmt(x.cat, x.value)} — Rank ${x.isTied?"T":""}#${x.rank} of ${x.rankTotal} teams with keepers${x.leagueAvg!==null?` • Keepers Avg: ${fmt(x.cat, x.leagueAvg)}`:""}${x.leaderVal!==null?` • Leader: ${fmt(x.cat, x.leaderVal)}`:""}`
+            : `${x.cat.key}: ${fmt(x.cat, x.value)} — Select keepers for at least 1 other team to compare`;
+          return s.jsxs("div", {
+            className:`cat-tile ${x.status==="Strong"?"win":x.status==="Weak"?"loss":""}`, title:rankTip, children:[
+            s.jsxs("div", {
+              className:"cat-tile-top", children:[
+              s.jsx("span", {children:x.cat.key}),
+              s.jsx("span", {
+                className:x.status==="Strong"?"text-green":x.status==="Weak"?"text-rose":"muted", children:x.status==="Weak"?"Need":x.status
+              })]
+            }),
+            s.jsxs("div", {
+              className:"cat-tile-scores tabular", children:[
+                s.jsx("span", {children:fmt(x.cat,x.value)}),
+                rankLabel&&s.jsx("span", {
+                  className:`cat-rank-pill ${x.status==="Strong"?"rank-strong":x.status==="Weak"?"rank-weak":"rank-mid"}`,
+                  children:rankLabel
+                })
+              ]
+            }),
+            s.jsx("div", {
+              className:"strength-bar-track", children:s.jsx("div", {
+                className:"strength-bar-fill", style: {
+                  inlineSize:`${x.rankPct}%`, background:x.status==="Strong"?"var(--accent)":x.status==="Weak"?"var(--rose)":"var(--sky)"
+                }
+              })
             })]
-          }),
-          s.jsx("div", {
-            className:"cat-tile-scores tabular", children:s.jsx("span", {children:fmt(x.cat,x.value)})
-          }),
-          s.jsx("div", {
-            className:"strength-bar-track", children:s.jsx("div", {
-              className:"strength-bar-fill", style: {
-                inlineSize:`${Math.round(Bi((x.zScore+2.5)/5*100,8,100))}%`, background:x.status==="Strong"?"var(--accent)":x.status==="Weak"?"var(--rose)":"var(--sky)"
-              }
-            })
-          })]
-        }, x.cat.key))
+          }, x.cat.key);
+        })
       })]
     })]
   });
@@ -3672,7 +3703,7 @@ function l1() {
         }, p.player.id))
       })]
     }), d.selectedKeepers.length>0&&s.jsx(KeeperCorePanel, {
-      keeperPlayers:d.selectedKeepers.map(x=>x.player), enabledCats:ec, playerEvals:r, title:`${activeTeam.name} Keeper Core 2027 Projected Stats & Needs (${d.selectedKeepers.length} Selected)`
+      keeperPlayers:d.selectedKeepers.map(x=>x.player), enabledCats:ec, playerEvals:r, teams:o.teams, playersById:f, activeTeamId:activeTeam.id, otherKeepers:o.draftPlan?.otherKeepers, title:`${activeTeam.name} Keeper Core 2027 Projected Stats & Needs (${d.selectedKeepers.length} Selected)`
     }),
     renderBoardCard("Hitters Keeper Board", sortedHitters, d.selectedHitters.length, maxHit, !1),
     renderBoardCard("Pitchers Keeper Board", sortedPitchers, d.selectedPitchers.length, maxPit, !0)]
@@ -4449,7 +4480,7 @@ function d1() {
     mode:"flat_count", roundPenalty:1, undraftedRound:12
   };
   const myKeeperPlayers=L.useMemo(()=>r.roster.filter(e=>e.selectedKeeper||e.isKeeper).map(e=>y.get(e.playerId)).filter(Boolean), [r.roster, y]);
-  const myKeeperAnalysis=L.useMemo(()=>computeKeeperCoreAnalysis(myKeeperPlayers, S, T), [myKeeperPlayers, S, T]);
+  const myKeeperAnalysis=L.useMemo(()=>computeKeeperCoreAnalysis(myKeeperPlayers, S, T, { teams:f.teams, playersById:y, activeTeamId:r.id, otherKeepers:dp.otherKeepers }), [myKeeperPlayers, S, T, f.teams, y, r.id, dp.otherKeepers]);
   const openPosCount=L.useMemo(()=>myKeeperAnalysis.posCoverage.reduce((sum, x)=>sum+x.missing, 0), [myKeeperAnalysis]);
   const leagueKeepers=L.useMemo(()=> {
     const m=new Map;
@@ -4737,11 +4768,11 @@ function d1() {
           ]
         }),
         mNeedsOpen&&s.jsx(KeeperCorePanel, {
-          keeperPlayers:myKeeperPlayers, enabledCats:S, playerEvals:T, title:`Post-Keeper Needs & 2027 Projected Keeper Core (${myKeeperPlayers.length} Keepers)`
+          keeperPlayers:myKeeperPlayers, enabledCats:S, playerEvals:T, teams:f.teams, playersById:y, activeTeamId:r.id, otherKeepers:dp.otherKeepers, title:`Post-Keeper Needs & 2027 Projected Keeper Core (${myKeeperPlayers.length} Keepers)`
         })
       ]
     }):s.jsx(KeeperCorePanel, {
-      keeperPlayers:myKeeperPlayers, enabledCats:S, playerEvals:T, title:`Post-Keeper Needs & 2027 Projected Keeper Core (${myKeeperPlayers.length} Keepers)`
+      keeperPlayers:myKeeperPlayers, enabledCats:S, playerEvals:T, teams:f.teams, playersById:y, activeTeamId:r.id, otherKeepers:dp.otherKeepers, title:`Post-Keeper Needs & 2027 Projected Keeper Core (${myKeeperPlayers.length} Keepers)`
     })), sub==="cheatsheet"&&s.jsxs(s.Fragment, {
       children:[
       s.jsxs("section", {
