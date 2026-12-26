@@ -1,5 +1,5 @@
 /**
- * RosterIQ Application & UI Views (v2.5.1 • 2026-12-25)
+ * RosterIQ Application & UI Views (v2.6.0 • 2026-12-25)
  * ---------------------------------------------------------------------------
  * - AppProvider context with newest-wins Auto-Sync (load, focus, edits/notes, pagehide)
  * - Responsive desktop sidebar & touch-friendly mobile navigation shell
@@ -50,7 +50,7 @@ import {
   Yv,
   Dn,
   Vv
-} from "./vendor.js?v=2.5.1";
+} from "./vendor.js?v=2.6.0";
 
 import {
   APP_VERSION,
@@ -90,6 +90,7 @@ import {
   Ep,
   Lh,
   Ph,
+  buildYahooLeagueUrl,
   Ap,
   _p,
   qh,
@@ -116,7 +117,7 @@ import {
   Yp,
   Gp,
   kp
-} from "./engine.js?v=2.5.1";
+} from "./engine.js?v=2.6.0";
 
 import {
   gradeMetric,
@@ -124,7 +125,7 @@ import {
   getProspectScoutReport,
   fetchPlayerDeepIntel,
   getResearchLinks
-} from "./analytics.js?v=2.5.1";
+} from "./analytics.js?v=2.6.0";
 
 const sy=L.createContext(null);
 function Vp({children:o}) {
@@ -723,6 +724,7 @@ function Qv({children:o}) {
   const moreTabs=Zh.filter(t=>!MOBILE_PINNED_IDS.includes(t.id));
   const isInMore=moreTabs.some(t=>t.id===A);
   const activeTabMeta=Zh.find(t=>t.id===A);
+  const yahooUrl=buildYahooLeagueUrl(B.yahooLeagueId);
   return s.jsxs("div", {
     className:"app-shell", children:[s.jsxs("aside", {
       className:"desktop-sidebar", "aria-label":"Primary navigation", children:[s.jsxs("div", {
@@ -742,7 +744,14 @@ function Qv({children:o}) {
         })
       }),
       s.jsxs("div", {
-        className:"sidebar-footer", children:[s.jsxs("button", {
+        className:"sidebar-footer", children:[
+        yahooUrl&&s.jsxs("a", {
+          href:yahooUrl, target:"_blank", rel:"noreferrer", className:"btn btn-secondary", style:{justifyContent:"space-between",textDecoration:"none"}, children:[s.jsxs("span", {
+            style:{display:"inline-flex",alignItems:"center",gap:"0.45rem"}, children:[s.jsx(oy, {size:16,className:"text-purple"}), "Yahoo Fantasy League"]
+          }),
+          s.jsx("span", {className:"badge badge-purple",children:"Open ↗"})]
+        }),
+        s.jsxs("button", {
           type:"button", className:"btn btn-secondary", style:{justifyContent:"space-between"}, onClick:()=>h(!0), children:[s.jsxs("span", {
             style:{display:"inline-flex",alignItems:"center",gap:"0.45rem"}, children:[s.jsx(Vh, {size:16}), "Google Drive Sync"]
           }),
@@ -849,6 +858,17 @@ function Qv({children:o}) {
               }, O.id);
             })
           }),
+          yahooUrl&&s.jsxs("a", {
+            href:yahooUrl, target:"_blank", rel:"noreferrer", className:"m-player-card", style:{flexDirection:"row",alignItems:"center",justifyContent:"space-between",textDecoration:"none",color:"inherit"}, children:[
+              s.jsxs("div", {
+                children:[
+                  s.jsx("div", {style:{fontWeight:700,fontSize:"0.86rem"},children:"Yahoo Fantasy League"}),
+                  s.jsxs("div", {className:"kpi-sub",children:["League #",String(B.yahooLeagueId||"").replace(/[^0-9]/g,"")||"Linked"]})
+                ]
+              }),
+              s.jsxs("span", {className:"badge badge-purple",children:[s.jsx(oy, {size:13}), " Open ↗"]})
+            ]
+          }),
           s.jsxs("div", {
             className:"m-player-card", style:{flexDirection:"row",alignItems:"center",justifyContent:"space-between",flexWrap:"wrap"}, children:[
               s.jsxs("div", {
@@ -882,13 +902,12 @@ const Zv=["Keep",
 "Injury Watch"];
 const PLAYER_HISTORY_CACHE=new Map;
 function extractInjuryReason(desc) {
-  if(!desc)return"Injured List";
+  if(!desc)return"";
   const m1=desc.match(/injured list\.?\s+([^.]+)\.?/i);
-  if(m1&&m1[1]&&!/retroactive|transferred|activated|reinstated/i.test(m1[1]))return m1[1].trim();
+  if(m1&&m1[1]&&!/retroactive|transferred|activated|reinstated|injured list/i.test(m1[1]))return m1[1].trim();
   const m2=desc.match(/\bwith\s+([^.,;]+)/i);
-  if(m2&&m2[1])return m2[1].trim();
-  const m3=desc.match(/(\d+-day\s+injured list)/i);
-  return m3?m3[1]:"Injured List";
+  if(m2&&m2[1]&&!/injured list/i.test(m2[1]))return m2[1].trim();
+  return"";
 }
 function extractIlType(desc) {
   const m=(desc||"").match(/(60|15|10|7)-day/i);
@@ -1260,8 +1279,8 @@ function Xv() {
                   s.jsx("th", {className:"tabular",children:inj.season}),
                   s.jsxs("td", {
                     children:[s.jsx("span", {
-                      className:`badge ${inj.ilType.startsWith("60")?"badge-rose":"badge-amber"}`, style:{marginRight:"0.35rem"}, children:inj.ilType
-                    }), inj.reason]
+                      className:`badge ${inj.ilType.startsWith("60")?"badge-rose":"badge-amber"}`, style:{marginRight:inj.reason&&!/^(\d+-day\s+)?injured list$/i.test(inj.reason)?"0.35rem":0}, children:inj.ilType
+                    }), inj.reason&&!/^(\d+-day\s+)?injured list$/i.test(inj.reason)?inj.reason:null]
                   }),
                   s.jsxs("td", {
                     className:"tabular kpi-sub", children:[inj.startDate.slice(5), " → ", inj.endDate==="Season End"?"End":inj.endDate.slice(5)]
@@ -1917,6 +1936,8 @@ function Jv() {
     const ee=X?y.enabledCategoryKeys.filter(he=>he!==z):[...y.enabledCategoryKeys, z];
     g({enabledCategoryKeys:ee})
   };
+  const yahooUrl=buildYahooLeagueUrl(y.yahooLeagueId);
+  const cleanYahooId=String(y.yahooLeagueId||"").replace(/[^0-9]/g, "");
   const kpiSection=s.jsxs("section", {
       className:"kpi-grid", "aria-label":"League summary", children:[s.jsxs("div", {
         className:"kpi-tile", children:[s.jsx("span", {className:"kpi-label",children:"My Roster"}),
@@ -1933,18 +1954,24 @@ function Jv() {
         s.jsx("span", {className:"kpi-sub",children:O?`vs ${O.name}`:"Add an opponent team to track H2H"})]
       }),
       s.jsxs("div", {
-        className:"kpi-tile", children:[s.jsx("span", {className:"kpi-label",children:"My Record"}),
-        s.jsxs("span", {
-          className:"kpi-value tabular", children:[f.wins, "-", f.losses, f.ties?`-${f.ties}`:""]
-        }),
-        s.jsxs("span", {className:"kpi-sub tabular",children:[f.roster.length," rostered players"]})]
-      }),
-      s.jsxs("div", {
         className:"kpi-tile", children:[s.jsx("span", {className:"kpi-label",children:"Live MLB Pool"}),
         s.jsx("span", {
           className:"kpi-value tabular text-sky", children:Math.max(0, o.length-k).toLocaleString()
         }),
         s.jsx("span", {className:"kpi-sub",children:"Available MLB Free Agents"})]
+      }),
+      yahooUrl?s.jsxs("a", {
+        href:yahooUrl, target:"_blank", rel:"noreferrer", className:"kpi-tile kpi-tile-clickable", style:{textDecoration:"none",color:"inherit"}, children:[
+          s.jsx("span", {className:"kpi-label",children:"Yahoo Fantasy"}),
+          s.jsxs("span", {className:"kpi-value",style:{fontSize:"1.02rem",color:"var(--purple)",display:"inline-flex",alignItems:"center",gap:"0.3rem"},children:["Open League ", s.jsx(oy, {size:16})]}),
+          s.jsxs("span", {className:"kpi-sub tabular",children:[cleanYahooId?`League #${cleanYahooId}`:"Linked League"," • Tap to launch"]})
+        ]
+      }):s.jsxs("button", {
+        type:"button", className:"kpi-tile kpi-tile-clickable", onClick:()=>U(!0), children:[
+          s.jsx("span", {className:"kpi-label",children:"Yahoo Fantasy"}),
+          s.jsx("span", {className:"kpi-value",style:{fontSize:"1.02rem",color:"var(--sky)"},children:"+ Link League"}),
+          s.jsx("span", {className:"kpi-sub",children:"Add Yahoo League ID in settings"})
+        ]
       })]
     });
   return s.jsxs("div", {
@@ -1997,6 +2024,15 @@ function Jv() {
             style:{display:"flex",flexDirection:"column",gap:"0.2rem",fontSize:"0.8rem"}, children:[s.jsx("span", {className:"muted",children:"League Name"}),
             s.jsx("input", {
               type:"text", className:"input", value:y.leagueName, onChange:z=>g({leagueName:z.target.value})
+            })]
+          }),
+          s.jsxs("label", {
+            style:{display:"flex",flexDirection:"column",gap:"0.2rem",fontSize:"0.8rem"}, children:[s.jsx("span", {className:"muted",children:"Yahoo Fantasy League ID (or URL)"}),
+            s.jsx("input", {
+              type:"text", className:"input tabular", placeholder:"e.g. 12345", value:y.yahooLeagueId??"", onChange:z=>g({yahooLeagueId:z.target.value})
+            }),
+            yahooUrl&&s.jsxs("a", {
+              href:yahooUrl, target:"_blank", rel:"noreferrer", style:{fontSize:"0.74rem",color:"var(--sky)",display:"inline-flex",alignItems:"center",gap:"0.25rem",marginTop:"0.15rem"}, children:[s.jsx(oy, {size:12}), " Test link: ", yahooUrl.replace(/^https?:\/\//, "")]
             })]
           })]
         }),
@@ -3331,7 +3367,7 @@ function a1() {
   const {
     league:o, userTeam:y, playersById:f, enabledCategories:r, playerEvals:S, teamProfiles:tp, saveTradeScenario:T, deleteTradeScenario:B, executeTradeShift:A, pendingTradeDraft:_, setPendingTradeDraft:g, setInspectedPlayer:d, setActiveTab:h
   }
-  =zl(), isMobile=useIsMobile(), [mTradeStep, setMTradeStep]=L.useState("give"), [mVerdictOpen, setMVerdictOpen]=L.useState(!1), p=L.useMemo(()=>o.teams.filter(Q=>Q.id!==y.id), [o.teams, y.id]), [w, H]=L.useState("analyzer"), [U, j]=L.useState(p[0]?.id??""), [O, J]=L.useState([]), [$, k]=L.useState([]), [ue, G]=L.useState(void 0), [z, X]=L.useState(void 0), [ee, he]=L.useState(""), [be, xe]=L.useState(!1), [tQuery, setTQuery]=L.useState(""), [tSort, setTSort]=L.useState("val"), [tStatKey, setTStatKey]=L.useState(""), [tStatOp, setTStatOp]=L.useState(">="), [tStatVal, setTStatVal]=L.useState(""), [fSort, setFSort]=L.useState("fit"), [fQuery, setFQuery]=L.useState("");
+  =zl(), isMobile=useIsMobile(), [mTradeStep, setMTradeStep]=L.useState("give"), [mVerdictOpen, setMVerdictOpen]=L.useState(!1), p=L.useMemo(()=>o.teams.filter(Q=>Q.id!==y.id), [o.teams, y.id]), [w, H]=L.useState("analyzer"), [U, j]=L.useState(p[0]?.id??""), [O, J]=L.useState([]), [$, k]=L.useState([]), [ue, G]=L.useState(void 0), [z, X]=L.useState(void 0), [ee, he]=L.useState(""), [be, xe]=L.useState(!1), [tQuery, setTQuery]=L.useState(""), [tSort, setTSort]=L.useState("val"), [tStatKey, setTStatKey]=L.useState(""), [tStatOp, setTStatOp]=L.useState(">="), [tStatVal, setTStatVal]=L.useState(""), [fSort, setFSort]=L.useState("fit"), [fQuery, setFQuery]=L.useState(""), [fStruct, setFStruct]=L.useState("all");
   L.useEffect(()=>{p.some(Q=>Q.id===U)||(j(p[0]?.id??""),J([]),k([]))}, [p, U]), L.useEffect(()=> {
     _&&(j(_.partnerTeamId), J(_.givePlayerIds), k(_.receivePlayerIds), H("analyzer"), g(null))
   }, [_, g]);
@@ -3381,7 +3417,11 @@ function a1() {
   };
   const Be=p.find(Q=>Q.id===U)??p[0], oe=L.useMemo(()=>filterAndSortRoster(y.roster.map(Q=>f.get(Q.playerId)).filter(Q=>!!Q), O), [y.roster, f, filterAndSortRoster, O]), ge=L.useMemo(()=>filterAndSortRoster((Be?.roster??[]).map(Q=>f.get(Q.playerId)).filter(Q=>!!Q), $), [Be?.roster, f, filterAndSortRoster, $]), V=L.useMemo(()=>!Be||O.length===0&&$.length===0&&!ue&&!z?null:Ph(o.teams, y, Be, O, $, f, r, S, o.keeperRules, {givePickRound:ue,receivePickRound:z}), [o.teams, o.keeperRules, y, Be, O, $, ue, z, f, r, S]), rawTe=L.useMemo(()=>Ap(o.teams, y, f, r, S, o.keeperRules), [o.teams, o.keeperRules, y, f, r, S]), te=L.useMemo(()=> {
     const needle=fQuery.trim().toLowerCase();
-    const list=needle?rawTe.filter(Q=>Q.partnerTeam.name.toLowerCase().includes(needle)||Q.givePlayers.some(x=>x.name.toLowerCase().includes(needle))||Q.receivePlayers.some(x=>x.name.toLowerCase().includes(needle))):rawTe;
+    const list=rawTe.filter(Q=> {
+      if(fStruct!=="all"&&Q.structureGroup!==fStruct)return!1;
+      if(needle&&!Q.partnerTeam.name.toLowerCase().includes(needle)&&!Q.givePlayers.some(x=>x.name.toLowerCase().includes(needle))&&!Q.receivePlayers.some(x=>x.name.toLowerCase().includes(needle))&&!(Q.dealType||"").includes(needle))return!1;
+      return!0;
+    });
     return[...list].sort((a, b)=> {
       if(fSort==="expected")return(b.analysis.breakdown?.expectedDelta??0)-(a.analysis.breakdown?.expectedDelta??0);
       if(fSort==="ecr")return(b.analysis.breakdown?.ecrDelta??0)-(a.analysis.breakdown?.ecrDelta??0);
@@ -3397,7 +3437,7 @@ function a1() {
       }
       return b.fitScore-a.fitScore;
     });
-  }, [rawTe, fQuery, fSort]), ie=(Q, re, v)=> {
+  }, [rawTe, fQuery, fSort, fStruct]), ie=(Q, re, v)=> {
     v(Q.includes(re)?Q.filter(Z=>Z!==re):[...Q, re])
   }, ye=async()=> {
     if(V)try {
@@ -3759,30 +3799,43 @@ function a1() {
       }))]
     }), w==="finder"&&s.jsxs(s.Fragment, {
       children:[
-      s.jsx("section", {
-        className:"card", children:s.jsxs("div", {
-          style:{display:"flex",gap:"0.5rem",flexWrap:"wrap",alignItems:"center"}, children:[
-            s.jsxs("div", {
-              style:{position:"relative",flex:"1 1 200px",minInlineSize:0}, children:[
-                s.jsx(dy, {size:16,style:{position:"absolute",left:12,top:"50%",transform:"translateY(-50%)",color:"var(--muted)"}}),
-                s.jsx("input", {
-                  type:"search", className:"input", style:{paddingLeft:"2.2rem"}, placeholder:"Search trade suggestions by player or team…", value:fQuery, onChange:Q=>setFQuery(Q.target.value)
-                })
-              ]
-            }),
-            s.jsxs("select", {
-              className:"league-select", style:{width:"auto"}, "aria-label":"Sort trade suggestions", value:fSort, onChange:Q=>setFSort(Q.target.value), children:[
-                s.jsx("option", {value:"fit",children:"Sort: Fit for My Team"}),
-                s.jsx("option", {value:"expected",children:"Sort: Expected xStats (Buy Low)"}),
-                s.jsx("option", {value:"ecr",children:"Sort: 2027 ECR Edge"}),
-                s.jsx("option", {value:"dynasty",children:"Sort: Dynasty Value Edge"}),
-                s.jsx("option", {value:"proj",children:"Sort: 2027 Projections Edge"}),
-                s.jsx("option", {value:"scarcity",children:"Sort: Position Scarcity Edge"}),
-                r.map(cat=>s.jsxs("option", {value:`stat:${cat.key}`,children:["Boost Stat: ",cat.key]}, cat.key))
-              ]
-            })
-          ]
-        })
+      s.jsxs("section", {
+        className:"card", style:{gap:"0.6rem"}, children:[
+          s.jsxs("div", {
+            style:{display:"flex",gap:"0.5rem",flexWrap:"wrap",alignItems:"center"}, children:[
+              s.jsxs("div", {
+                style:{position:"relative",flex:"1 1 200px",minInlineSize:0}, children:[
+                  s.jsx(dy, {size:16,style:{position:"absolute",left:12,top:"50%",transform:"translateY(-50%)",color:"var(--muted)"}}),
+                  s.jsx("input", {
+                    type:"search", className:"input", style:{paddingLeft:"2.2rem"}, placeholder:"Search trade suggestions by player, team, or 2-for-1…", value:fQuery, onChange:Q=>setFQuery(Q.target.value)
+                  })
+                ]
+              }),
+              s.jsxs("select", {
+                className:"league-select", style:{width:"auto"}, "aria-label":"Sort trade suggestions", value:fSort, onChange:Q=>setFSort(Q.target.value), children:[
+                  s.jsx("option", {value:"fit",children:"Sort: Fit for My Team"}),
+                  s.jsx("option", {value:"expected",children:"Sort: Expected xStats (Buy Low)"}),
+                  s.jsx("option", {value:"ecr",children:"Sort: 2027 ECR Edge"}),
+                  s.jsx("option", {value:"dynasty",children:"Sort: Dynasty Value Edge"}),
+                  s.jsx("option", {value:"proj",children:"Sort: 2027 Projections Edge"}),
+                  s.jsx("option", {value:"scarcity",children:"Sort: Position Scarcity Edge"}),
+                  r.map(cat=>s.jsxs("option", {value:`stat:${cat.key}`,children:["Boost Stat: ",cat.key]}, cat.key))
+                ]
+              })
+            ]
+          }),
+          s.jsx("div", {
+            className:isMobile?"mobile-chip-strip":"filter-row", children:[
+              {id:"all",l:`All Deals (${rawTe.length})`},
+              {id:"1-for-1",l:`1-for-1 (${rawTe.filter(x=>x.structureGroup==="1-for-1").length})`},
+              {id:"many-for-1",l:`Many-for-1 (${rawTe.filter(x=>x.structureGroup==="many-for-1").length})`},
+              {id:"1-for-many",l:`1-for-Many (${rawTe.filter(x=>x.structureGroup==="1-for-many").length})`},
+              {id:"many-for-many",l:`Many-for-Many (${rawTe.filter(x=>x.structureGroup==="many-for-many").length})`}
+            ].map(x=>s.jsx("button", {
+              type:"button", className:`pill-btn ${fStruct===x.id?"active":""}`, onClick:()=>setFStruct(x.id), children:x.l
+            }, x.id))
+          })
+        ]
       }),
       s.jsxs("div", {
         className:"two-col-grid", children:[te.map(Q=>s.jsxs("article", {
@@ -3792,8 +3845,11 @@ function a1() {
               style:{fontSize:"0.98rem",fontWeight:700}, children:Q.headline
             }),
             s.jsxs("p", {
-              className:"kpi-sub", children:["Partner: ",
-              s.jsx("strong", {children:Q.partnerTeam.name})]
+              className:"kpi-sub", style:{display:"flex",alignItems:"center",gap:"0.35rem",flexWrap:"wrap",marginTop:"0.2rem"}, children:[
+                Q.dealType&&s.jsx("span", {className:`badge ${Q.structureGroup==="1-for-1"?"badge-neutral":Q.structureGroup==="many-for-1"?"badge-purple":Q.structureGroup==="1-for-many"?"badge-amber":"badge-sky"}`,children:Q.dealType}),
+                "Partner: ",
+                s.jsx("strong", {children:Q.partnerTeam.name})
+              ]
             })]
           }),
           s.jsxs("span", {className:"badge badge-green tabular",children:[Q.fitScore,"% Fit"]})]
@@ -3802,13 +3858,13 @@ function a1() {
           className:"trade-pair-grid", style: {
             display:"grid", gridTemplateColumns:"1fr auto 1fr", alignItems:"center", gap:"0.6rem", background:"var(--surface-elev)", padding:"0.65rem 0.8rem", borderRadius:"var(--radius-md)"
           }, children:[s.jsxs("div", {
-            children:[s.jsx("div", {className:"kpi-label",children:"You Send"}), Q.givePlayers.map(re=>s.jsxs("button", {
+            style:{display:"flex",flexDirection:"column",gap:"0.2rem",alignItems:"flex-start"}, children:[s.jsxs("div", {className:"kpi-label",children:["You Send (",Q.givePlayers.length,")"]}), Q.givePlayers.map(re=>s.jsxs("button", {
               type:"button", className:"player-btn", onClick:()=>d(re), children:[re.name, " (", re.positions.join("/"), ")"]
             }, re.id))]
           }),
           s.jsx(wi, {size:16,className:"muted"}),
           s.jsxs("div", {
-            children:[s.jsx("div", {className:"kpi-label",children:"You Get"}), Q.receivePlayers.map(re=>s.jsxs("button", {
+            style:{display:"flex",flexDirection:"column",gap:"0.2rem",alignItems:"flex-start"}, children:[s.jsxs("div", {className:"kpi-label",children:["You Get (",Q.receivePlayers.length,")"]}), Q.receivePlayers.map(re=>s.jsxs("button", {
               type:"button", className:"player-btn text-green", onClick:()=>d(re), children:[re.name, " (", re.positions.join("/"), ")"]
             }, re.id))]
           })]

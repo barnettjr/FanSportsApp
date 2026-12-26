@@ -1,5 +1,10 @@
 # RosterIQ Changelog
 
+## v2.6.0 — 2026-12-25
+- **Multi-Player Trade Finder (`1-for-1`, `2-for-1`, `1-for-2`, `2-for-2`, `3-for-2`, `2-for-3`):** Trade Finder now discovers multi-player deals across every opponent roster — supporting **Many-for-1** (consolidate for a star), **1-for-Many** (split a star to fill multiple needs), and **Many-for-Many** packages, with quick deal-type filter pills (`All`, `1-for-1`, `Many-for-1`, `1-for-Many`, `Many-for-Many`).
+- **Yahoo Fantasy League ID & 1-Click Homepage Link:** Enter your Yahoo League ID (or full URL) inside **League & Categories** settings (synced via Google Drive) to get a direct **Yahoo Fantasy • Open League ↗** card on the Scoreboard homepage, plus quick links in the desktop sidebar and mobile **More** sheet.
+- **Cleaner Scoreboard & Injury History:** Removed the unused **My Record** KPI card on the Scoreboard and removed redundant generic `"10-day injured list"` text next to IL chips in Injury History (retaining specific injury reasons when MLB provides them).
+
 ## v2.5.1 — 2026-12-25
 - **Clean League Power Rankings:** Removed `W` and `L` columns/inputs from the Scoreboard standings table and sorted teams live by Power (`#`, `Team`, `Players`, `Power`).
 - **Clickable Player Tier Scale:** Clicking/tapping the **Tier** tile in the Player Card (both desktop and mobile) reveals the full 0–100 Tier Scale (**Stream**, **Depth**, **Solid**, **Core**, **Elite**) with a live pin showing exactly where the player sits and how many points to the next tier.

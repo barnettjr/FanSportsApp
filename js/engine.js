@@ -1,5 +1,5 @@
 /**
- * RosterIQ Core Engine (v2.5.1 • 2026-12-25)
+ * RosterIQ Core Engine (v2.6.0 • 2026-12-25)
  * ---------------------------------------------------------------------------
  * - Multi-source live MLB Stats API loader (current + prior season + fielding + sabermetrics)
  * - 2027 Multi-Year Projections & Top 56 MLB Prospects Pool
@@ -11,9 +11,9 @@
 import {
   computePlayerGrades,
   getProspectScoutReport
-} from "./analytics.js?v=2.5.1";
+} from "./analytics.js?v=2.6.0";
 
-const APP_VERSION = "2.5.1";
+const APP_VERSION = "2.6.0";
 const APP_BUILD_DATE = "2026-12-25";
 
 const _n="https://statsapi.mlb.com/api/v1",
@@ -1194,33 +1194,133 @@ function Ph(o, y, f, r, S, T, B, A, _, g) {
     givePlayers:w, receivePlayers:H, breakdown, givePickRound:g?.givePickRound, receivePickRound:g?.receivePickRound, giveValue:J, receiveValue:$, netValueDelta:k, fairnessScore:ue, verdict:G, userCategoryDeltas:V, partnerCategoryDeltas:te, keeperSurplusDelta:Q, insights:re, pitchText:Ee
   }
 }
+function buildYahooLeagueUrl(rawId) {
+  const s = String(rawId || "").trim();
+  if (!s) return "";
+  if (/^https?:\/\//i.test(s)) return s;
+  const digits = s.replace(/[^0-9]/g, "");
+  return digits ? `https://baseball.fantasysports.yahoo.com/b1/${digits}` : "";
+}
 function Ap(o, y, f, r, S, T) {
-  const B=no(o, f, r, S), A=new Set(B.get(y.id)?.needs??[]), _=new Set(B.get(y.id)?.strengths??[]), g=[], d=y.roster.map(h=>f.get(h.playerId)).filter(h=>!!(h&&(S.get(h.id)?.compositeScore??0)>=48)).slice(0, 14);
-  for(const h of o) {
-    if(h.id===y.id||h.roster.length===0)continue;
-    const p=new Set(B.get(h.id)?.needs??[]), w=h.roster.map(U=>f.get(U.playerId)).filter(U=>!!(U&&(S.get(U.id)?.compositeScore??0)>=50)).slice(0, 14);
-    let H=null;
-    for(const U of d) {
-      const j=S.get(U.id);
-      if(j)for(const O of w) {
-        const J=S.get(O.id);
-        if(!J||Math.abs(j.compositeScore-J.compositeScore)>15)continue;
-        let $=0, k=0;
-        const ue=[], G=[];
-        for(const he of r) {
-          const be=J.categoryZ[he.key]??0, xe=j.categoryZ[he.key]??0;
-          A.has(he.key)&&be-xe>=.4&&($+=be-xe, ue.push(he.key)), p.has(he.key)&&xe-be>=.4&&(k+=xe-be, G.push(he.key)), _.has(he.key)&&xe>=.6&&p.has(he.key)&&(k+=.35)
-        }
-        if($<=.3&&A.size>0)continue;
-        const z=Ph(o, y, h, [U.id], [O.id], f, r, S, T), X=Math.min(98, Math.round(z.fairnessScore*.45+Math.min(35, $*14)+Math.min(25, k*11)+(z.netValueDelta>=0?4:0))), ee= {
-          id:`sug-${h.id}-${U.id}-${O.id}`, partnerTeam:h, givePlayers:[U], receivePlayers:[O], fitScore:X, analysis:z, headline:ue.length>0?`Acquire ${O.name} to boost ${ue.slice(0,3).join(", ")}`:`Swap ${U.name} for ${O.name}`, whyPartnerAccepts:G.length>0?`${h.name} needs ${G.slice(0,3).join(", ")} and gets an immediate lift from ${U.name}.`:`Balanced fair-value deal (${z.fairnessScore}% fair) that reshapes both rosters.`
-        };
-        (!H||ee.fitScore>H.fitScore)&&(H=ee)
+  const B=no(o, f, r, S), A=new Set(B.get(y.id)?.needs??[]), _=new Set(B.get(y.id)?.strengths??[]), g=[];
+  const byVal=(a, b)=>(S.get(b.id)?.compositeScore??0)-(S.get(a.id)?.compositeScore??0);
+  const d=y.roster.map(h=>f.get(h.playerId)).filter(h=>!!(h&&(S.get(h.id)?.compositeScore??0)>=44)).sort(byVal).slice(0, 14);
+  const makePairs=(arr, maxPairs=28)=> {
+    const out=[];
+    for(let i=0; i<arr.length; i++) {
+      for(let j=i+1; j<arr.length; j++) {
+        const va=S.get(arr[i].id)?.compositeScore??50, vb=S.get(arr[j].id)?.compositeScore??50;
+        out.push({players:[arr[i], arr[j]], totalVal:va+vb});
       }
     }
-    H&&g.push(H)
+    return out.sort((a, b)=>b.totalVal-a.totalVal).slice(0, maxPairs);
+  };
+  const makeTrios=(arr, maxTrios=12)=> {
+    const out=[];
+    const sub=arr.slice(0, 8);
+    for(let i=0; i<sub.length; i++) {
+      for(let j=i+1; j<sub.length; j++) {
+        for(let k=j+1; k<sub.length; k++) {
+          const v=(S.get(sub[i].id)?.compositeScore??50)+(S.get(sub[j].id)?.compositeScore??50)+(S.get(sub[k].id)?.compositeScore??50);
+          out.push({players:[sub[i], sub[j], sub[k]], totalVal:v});
+        }
+      }
+    }
+    return out.sort((a, b)=>b.totalVal-a.totalVal).slice(0, maxTrios);
+  };
+  const evalPkg=(h, pNeeds, giveArr, recArr, dealType, structureGroup)=> {
+    const sumZ=(arr, key)=>arr.reduce((acc, pl)=>acc+(S.get(pl.id)?.categoryZ?.[key]??0), 0);
+    let myGain=0, partGain=0;
+    const ue=[], G=[];
+    for(const he of r) {
+      const recZ=sumZ(recArr, he.key), givZ=sumZ(giveArr, he.key);
+      if(A.has(he.key)&&recZ-givZ>=0.38){myGain+=recZ-givZ;ue.push(he.key)}
+      if(pNeeds.has(he.key)&&givZ-recZ>=0.38){partGain+=givZ-recZ;G.push(he.key)}
+      if(_.has(he.key)&&givZ>=0.65&&pNeeds.has(he.key)){partGain+=0.3}
+    }
+    if(myGain<=0.25&&A.size>0)return null;
+    const z=Ph(o, y, h, giveArr.map(x=>x.id), recArr.map(x=>x.id), f, r, S, T);
+    if(z.fairnessScore<62)return null;
+    const X=Math.min(98, Math.round(z.fairnessScore*0.44+Math.min(34, myGain*12)+Math.min(24, partGain*10)+(z.netValueDelta>=0?4:0)+(giveArr.length>recArr.length?2:0)));
+    const recNames=recArr.map(x=>x.name).join(" + "), givNames=giveArr.map(x=>x.name).join(" + ");
+    return {
+      id:`sug-${h.id}-${dealType}-${giveArr.map(x=>x.id).join("_")}-${recArr.map(x=>x.id).join("_")}`,
+      partnerTeam:h, givePlayers:giveArr, receivePlayers:recArr, dealType, structureGroup, fitScore:X, analysis:z,
+      headline:ue.length>0?`${dealType}: Get ${recNames} for ${ue.slice(0,3).join(", ")}`:`${dealType}: Swap ${givNames} for ${recNames}`,
+      whyPartnerAccepts:G.length>0?`${h.name} needs ${G.slice(0,3).join(", ")} and gains immediate value from ${givNames}.`:`Balanced ${dealType} deal (${z.fairnessScore}% fair) upgrading both rosters.`
+    };
+  };
+
+  const myPairs=makePairs(d, 26);
+  const myTrios=makeTrios(d.slice(2), 10);
+
+  for(const h of o) {
+    if(h.id===y.id||h.roster.length===0)continue;
+    const p=new Set(B.get(h.id)?.needs??[]);
+    const w=h.roster.map(U=>f.get(U.playerId)).filter(U=>!!(U&&(S.get(U.id)?.compositeScore??0)>=45)).sort(byVal).slice(0, 14);
+    if(w.length===0)continue;
+    const oppPairs=makePairs(w, 26);
+    const oppTrios=makeTrios(w.slice(2), 10);
+    const bestByGroup={};
+    const consider=cand=> {
+      if(!cand)return;
+      const cur=bestByGroup[cand.structureGroup];
+      if(!cur||cand.fitScore>cur.fitScore)bestByGroup[cand.structureGroup]=cand;
+    };
+
+    // 1) 1-for-1
+    for(const U of d) {
+      const vU=S.get(U.id)?.compositeScore??50;
+      for(const O of w) {
+        const vO=S.get(O.id)?.compositeScore??50;
+        if(Math.abs(vU-vO)>15)continue;
+        consider(evalPkg(h, p, [U], [O], "1-for-1", "1-for-1"));
+      }
+    }
+    // 2) Many-for-1 (2-for-1 consolidation for a star)
+    for(const O of w.slice(0, 7)) {
+      const vO=S.get(O.id)?.compositeScore??50;
+      if(vO<66)continue;
+      for(const pair of myPairs) {
+        // Account for realistic 2-for-1 premium (2 good players for 1 star)
+        const diff=(vO+6)-pair.totalVal;
+        if(diff<-42||diff>16)continue;
+        consider(evalPkg(h, p, pair.players, [O], "2-for-1", "many-for-1"));
+      }
+    }
+    // 3) 1-for-Many (1-for-2 splitting a star into 2 needed starters)
+    for(const U of d.slice(0, 7)) {
+      const vU=S.get(U.id)?.compositeScore??50;
+      if(vU<66)continue;
+      for(const pair of oppPairs) {
+        const diff=(pair.totalVal-6)-vU;
+        if(diff<-16||diff>42)continue;
+        consider(evalPkg(h, p, [U], pair.players, "1-for-2", "1-for-many"));
+      }
+    }
+    // 4) Many-for-Many (2-for-2, 3-for-2, 2-for-3)
+    for(const mp of myPairs.slice(0, 16)) {
+      for(const op of oppPairs.slice(0, 16)) {
+        if(Math.abs(mp.totalVal-op.totalVal)>16)continue;
+        consider(evalPkg(h, p, mp.players, op.players, "2-for-2", "many-for-many"));
+      }
+    }
+    for(const mt of myTrios.slice(0, 8)) {
+      for(const op of oppPairs.slice(0, 10)) {
+        if(Math.abs(mt.totalVal-op.totalVal)>26)continue;
+        consider(evalPkg(h, p, mt.players, op.players, "3-for-2", "many-for-many"));
+      }
+    }
+    for(const mp of myPairs.slice(0, 10)) {
+      for(const ot of oppTrios.slice(0, 8)) {
+        if(Math.abs(mp.totalVal-ot.totalVal)>26)continue;
+        consider(evalPkg(h, p, mp.players, ot.players, "2-for-3", "many-for-many"));
+      }
+    }
+
+    for(const deal of Object.values(bestByGroup))g.push(deal);
   }
-  return g.sort((h, p)=>p.fitScore-h.fitScore)
+  return g.sort((a, b)=>b.fitScore-a.fitScore).slice(0, 36);
 }
 const _p = "https://www.googleapis.com/auth/drive.file";
 const qh = "https://accounts.google.com/gsi/client";
@@ -1365,7 +1465,7 @@ async function smartSyncDrive(cfg,localState,interactive=!0){
     return{action:"pushed",fileId:saved.fileId,loginHint:userEmail||cfg.loginHint||"",state:pushState,syncedAt:saved.syncedAt,remoteUpdatedAt:pushState.updatedAt};
   }
   return{action:"up_to_date",fileId:fid,loginHint:userEmail||cfg.loginHint||"",state:localState,syncedAt:new Date().toISOString(),remoteUpdatedAt:remoteState?.updatedAt||localState?.updatedAt};
-}const ly="rosteriq_mlb_league_v2",ay="rosteriq_gdrive_config_v2",ny="rosteriq_mlb_live_cache_v2";function wp(){const o=new Date,y=o.getDay(),f=y===0?-6:1-y,r=new Date(o);r.setDate(o.getDate()+f);const S=new Date(r);S.setDate(r.getDate()+6);const T=B=>B.toISOString().slice(0,10);return{startDate:T(r),endDate:T(S)}}function iy(){const{startDate:o,endDate:y}=wp();return{version:2,updatedAt:"1970-01-01T00:00:00.000Z",leagueName:"My MLB Keeper League",season:new Date().getFullYear(),format:"h2h_categories",enabledCategoryKeys:[...bp],keeperRules:{mode:"round_cost",maxKeepers:5,roundPenalty:1,undraftedRound:15,salaryInflation:5,salaryBudget:260,maxYearsKept:3},teams:[{id:"team-my-squad",name:"My Team",manager:"Me",isUser:!0,wins:0,losses:0,ties:0,faabRemaining:100,waiverPriority:1,roster:[]}],activeMatchup:{opponentTeamId:"",startDate:o,endDate:y,weekLabel:"Current Week"},playerNotes:{},leagueNotes:[],watchlist:[],savedTrades:[]}}function Up(){const o=iy();try{const y=localStorage.getItem(ly);if(!y)return o;const f=JSON.parse(y),r=Array.isArray(f.teams)&&f.teams.length>0?f.teams:o.teams;return r.some(S=>S.isUser)||(r[0].isUser=!0),{...o,...f,teams:r,enabledCategoryKeys:Array.isArray(f.enabledCategoryKeys)&&f.enabledCategoryKeys.length>0?f.enabledCategoryKeys:o.enabledCategoryKeys,keeperRules:{...o.keeperRules,...f.keeperRules??{}},activeMatchup:{...o.activeMatchup,...f.activeMatchup??{}},playerNotes:f.playerNotes??{},leagueNotes:f.leagueNotes??[],watchlist:f.watchlist??[],savedTrades:f.savedTrades??[],yahooPositions:f.yahooPositions??{},draftPlan:{rounds:18,draftSlot:1,snake:!0,syncKeepers:!0,myPicks:{},takenIds:[],queueIds:[],otherKeepers:[],cheatSheet:[],...f.draftPlan??{}}}}catch{return o}}function Hp(o){try{localStorage.setItem(ly,JSON.stringify(o))}catch{}}function Lp(){const m=(document.querySelector('meta[name="google-client-id"]')?.getAttribute("content")||"").trim();let h="";try{const p=new URLSearchParams((window.location.hash||"").replace(/^#/,""));h=(p.get("driveClientId")||"").trim();if(h){p.delete("driveClientId");const r=p.toString();window.history.replaceState(null,"",window.location.pathname+window.location.search+(r?"#"+r:""))}}catch{}const o={clientId:h||m,fileName:"rosteriq-mlb-league.json",autoSync:!0};try{const y=localStorage.getItem(ay),c=y?{...o,...JSON.parse(y)}:o;return h?(c.clientId=h,localStorage.setItem(ay,JSON.stringify(c))):!c.clientId&&m&&(c.clientId=m),c}catch{return o}}function Gh(o){try{localStorage.setItem(ay,JSON.stringify(o))}catch{}}function qp(){try{const o=localStorage.getItem(ny);if(!o)return null;const y=JSON.parse(o);return!Array.isArray(y.players)||y.players.length===0?null:y}catch{return null}}function Yp(o){try{localStorage.setItem(ny,JSON.stringify(o))}catch{}}function Gp(o){return JSON.stringify(o,null,2)}function kp(o){const y=JSON.parse(o);if(!y||typeof y!="object"||!Array.isArray(y.teams))throw new Error("Invalid RosterIQ league backup file.");return{...iy(),...y,version:2,updatedAt:new Date().toISOString()}}
+}const ly="rosteriq_mlb_league_v2",ay="rosteriq_gdrive_config_v2",ny="rosteriq_mlb_live_cache_v2";function wp(){const o=new Date,y=o.getDay(),f=y===0?-6:1-y,r=new Date(o);r.setDate(o.getDate()+f);const S=new Date(r);S.setDate(r.getDate()+6);const T=B=>B.toISOString().slice(0,10);return{startDate:T(r),endDate:T(S)}}function iy(){const{startDate:o,endDate:y}=wp();return{version:2,updatedAt:"1970-01-01T00:00:00.000Z",leagueName:"My MLB Keeper League",yahooLeagueId:"",season:new Date().getFullYear(),format:"h2h_categories",enabledCategoryKeys:[...bp],keeperRules:{mode:"round_cost",maxKeepers:5,roundPenalty:1,undraftedRound:15,salaryInflation:5,salaryBudget:260,maxYearsKept:3},teams:[{id:"team-my-squad",name:"My Team",manager:"Me",isUser:!0,wins:0,losses:0,ties:0,faabRemaining:100,waiverPriority:1,roster:[]}],activeMatchup:{opponentTeamId:"",startDate:o,endDate:y,weekLabel:"Current Week"},playerNotes:{},leagueNotes:[],watchlist:[],savedTrades:[]}}function Up(){const o=iy();try{const y=localStorage.getItem(ly);if(!y)return o;const f=JSON.parse(y),r=Array.isArray(f.teams)&&f.teams.length>0?f.teams:o.teams;return r.some(S=>S.isUser)||(r[0].isUser=!0),{...o,...f,teams:r,enabledCategoryKeys:Array.isArray(f.enabledCategoryKeys)&&f.enabledCategoryKeys.length>0?f.enabledCategoryKeys:o.enabledCategoryKeys,keeperRules:{...o.keeperRules,...f.keeperRules??{}},activeMatchup:{...o.activeMatchup,...f.activeMatchup??{}},playerNotes:f.playerNotes??{},leagueNotes:f.leagueNotes??[],watchlist:f.watchlist??[],savedTrades:f.savedTrades??[],yahooPositions:f.yahooPositions??{},draftPlan:{rounds:18,draftSlot:1,snake:!0,syncKeepers:!0,myPicks:{},takenIds:[],queueIds:[],otherKeepers:[],cheatSheet:[],...f.draftPlan??{}}}}catch{return o}}function Hp(o){try{localStorage.setItem(ly,JSON.stringify(o))}catch{}}function Lp(){const m=(document.querySelector('meta[name="google-client-id"]')?.getAttribute("content")||"").trim();let h="";try{const p=new URLSearchParams((window.location.hash||"").replace(/^#/,""));h=(p.get("driveClientId")||"").trim();if(h){p.delete("driveClientId");const r=p.toString();window.history.replaceState(null,"",window.location.pathname+window.location.search+(r?"#"+r:""))}}catch{}const o={clientId:h||m,fileName:"rosteriq-mlb-league.json",autoSync:!0};try{const y=localStorage.getItem(ay),c=y?{...o,...JSON.parse(y)}:o;return h?(c.clientId=h,localStorage.setItem(ay,JSON.stringify(c))):!c.clientId&&m&&(c.clientId=m),c}catch{return o}}function Gh(o){try{localStorage.setItem(ay,JSON.stringify(o))}catch{}}function qp(){try{const o=localStorage.getItem(ny);if(!o)return null;const y=JSON.parse(o);return!Array.isArray(y.players)||y.players.length===0?null:y}catch{return null}}function Yp(o){try{localStorage.setItem(ny,JSON.stringify(o))}catch{}}function Gp(o){return JSON.stringify(o,null,2)}function kp(o){const y=JSON.parse(o);if(!y||typeof y!="object"||!Array.isArray(y.teams))throw new Error("Invalid RosterIQ league backup file.");return{...iy(),...y,version:2,updatedAt:new Date().toISOString()}}
 
 export {
   APP_VERSION,
@@ -1405,6 +1505,7 @@ export {
   Ep,
   Lh,
   Ph,
+  buildYahooLeagueUrl,
   Ap,
   _p,
   qh,
