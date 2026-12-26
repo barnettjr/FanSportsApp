@@ -1,5 +1,5 @@
 /**
- * RosterIQ Stylesheet (v2.9.0 • 2026-12-26)
+ * RosterIQ Stylesheet (v2.9.1 • 2026-12-26)
  * Mobile-first, touch-friendly layout with automatic light & dark mode support.
  */
 
@@ -1616,6 +1616,20 @@ dialog.app-dialog::backdrop {
   align-items: flex-start;
   justify-content: space-between;
   gap: 0.5rem;
+}
+
+.m-player-chips {
+  margin-block-start: 0.28rem;
+  gap: 0.28rem;
+}
+
+@media (max-width: 899px) {
+  .m-player-chips .badge,
+  .dialog-header .m-player-chips .badge {
+    font-size: 0.72rem;
+    padding: 0.14rem 0.46rem;
+    line-height: 1.25;
+  }
 }
 
 .m-stat-strip {

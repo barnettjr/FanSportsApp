@@ -1,5 +1,5 @@
 /**
- * RosterIQ Application & UI Views (v2.9.0 • 2026-12-26)
+ * RosterIQ Application & UI Views (v2.9.1 • 2026-12-26)
  * ---------------------------------------------------------------------------
  * - AppProvider context with newest-wins Auto-Sync (load, focus, edits/notes, pagehide)
  * - Responsive desktop sidebar & touch-friendly mobile navigation shell
@@ -50,7 +50,7 @@ import {
   Yv,
   Dn,
   Vv
-} from "./vendor.js?v=2.9.0";
+} from "./vendor.js?v=2.9.1";
 
 import {
   APP_VERSION,
@@ -124,7 +124,7 @@ import {
   Yp,
   Gp,
   kp
-} from "./engine.js?v=2.9.0";
+} from "./engine.js?v=2.9.1";
 
 import {
   gradeMetric,
@@ -132,7 +132,7 @@ import {
   getProspectScoutReport,
   fetchPlayerDeepIntel,
   getResearchLinks
-} from "./analytics.js?v=2.9.0";
+} from "./analytics.js?v=2.9.1";
 
 const sy=L.createContext(null);
 function Vp({children:o}) {
@@ -556,6 +556,35 @@ function zl() {
   const o=L.useContext(sy);
   if(!o)throw new Error("useApp must be used inside AppProvider");
   return o
+}
+function MobilePlayerChips({ player, evaluation, extraChips }) {
+  if (!player) return null;
+  const g = player.grades;
+  return s.jsxs("div", {
+    className: "filter-row m-player-chips",
+    children: [
+      s.jsx("span", { className: "badge badge-sky", children: player.positions.join(" / ") }),
+      s.jsx("span", { className: "badge badge-neutral", children: player.proTeam }),
+      player.age && s.jsxs("span", { className: "badge badge-neutral tabular", children: ["Age ", player.age] }),
+      g && s.jsxs("span", { className: `badge ${scoreGradeChipClass(g.expectedScore)}`, children: ["Grade ", g.overallGrade] }),
+      g && s.jsx("span", { className: `badge ${signalBadgeClass(g.signal)}`, children: g.signal }),
+      player.ecrRank && s.jsxs("span", { className: "badge badge-sky tabular", children: ["ECR #", player.ecrRank] }),
+      player.adp && s.jsxs("span", { className: "badge badge-neutral tabular", children: ["ADP ", player.adp] }),
+      player.scarcityLabel && player.scarcityBonus > 0 && s.jsxs("span", {
+        className: "badge badge-purple", children: [player.scarcityLabel, " (+", player.scarcityBonus, ")"]
+      }),
+      player.dynastyScore && s.jsxs("span", {
+        className: "badge badge-amber tabular", children: ["Dynasty ", player.dynastyScore, "/100", player.dynastyRank ? ` (#${player.dynastyRank})` : ""]
+      }),
+      player.isProspect && s.jsxs("span", {
+        className: "badge badge-purple", children: ["Prospect #", player.prospectRank, " • ", player.prospectFv, " FV", player.prospectEta ? ` • ETA ${player.prospectEta}` : ""]
+      }),
+      evaluation?.isHot && s.jsxs("span", {
+        className: "badge badge-amber", children: [s.jsx(io, { size: 11 }), " Hot"]
+      }),
+      extraChips
+    ]
+  });
 }
 function KeeperCorePanel({keeperPlayers,enabledCats,playerEvals,title,teams,playersById,activeTeamId,otherKeepers}) {
   const ctx=zl();
@@ -1342,10 +1371,10 @@ function Xv() {
       s.jsxs("div", {
         className:"dialog-header", children:[
         s.jsxs("div", {
-          children:[
+          style:{minInlineSize:0,flex:1}, children:[
           s.jsx("h1", {id:"player-dialog-title",className:"dialog-title",children:f.name}),
           s.jsxs("div", {
-            className:"filter-row", style:{marginTop:"0.35rem"}, children:[
+            className:"filter-row m-player-chips", style:{marginTop:"0.35rem"}, children:[
             s.jsx("span", {className:"badge badge-sky",children:f.positions.join(" / ")}),
             s.jsx("span", {className:"badge badge-neutral",children:f.proTeam}), f.age&&s.jsxs("span", {className:"badge badge-neutral",children:["Age ",f.age]}), O&&s.jsxs("span", {
               className:"badge badge-green tabular", children:["Value ", O.compositeScore, "/100 (#", O.impliedRank, ")"]
@@ -1353,9 +1382,9 @@ function Xv() {
               className:`badge ${scoreGradeChipClass(grades.expectedScore)}`, children:["Grade ", grades.overallGrade]
             }), grades&&s.jsx("span", {
               className:`badge ${signalBadgeClass(grades.signal)}`, children:grades.signal
-            }), !isMobile&&f.ecrRank&&s.jsxs("span", {className:"badge badge-sky tabular",children:["ECR #",f.ecrRank]}), !isMobile&&f.adp&&s.jsxs("span", {className:"badge badge-neutral tabular",children:["ADP ",f.adp]}), !isMobile&&f.scarcityLabel&&f.scarcityBonus>0&&s.jsxs("span", {
+            }), f.ecrRank&&s.jsxs("span", {className:"badge badge-sky tabular",children:["ECR #",f.ecrRank]}), f.adp&&s.jsxs("span", {className:"badge badge-neutral tabular",children:["ADP ",f.adp]}), f.scarcityLabel&&f.scarcityBonus>0&&s.jsxs("span", {
               className:"badge badge-purple", children:[f.scarcityLabel, " (+", f.scarcityBonus, ")"]
-            }), !isMobile&&f.dynastyScore&&s.jsxs("span", {
+            }), f.dynastyScore&&s.jsxs("span", {
               className:"badge badge-amber tabular", children:["Dynasty ", f.dynastyScore, "/100 (#", f.dynastyRank, ")"]
             }), f.isProspect&&s.jsxs("span", {
               className:"badge badge-purple", children:["Prospect #", f.prospectRank, " • ", f.prospectFv, " FV • ETA ", f.prospectEta]
@@ -2873,24 +2902,20 @@ function Pv() {
                     s.jsxs("div", {
                       style:{minInlineSize:0,flex:1}, children:[
                         s.jsx("button", {type:"button",className:"player-btn",style:{fontSize:"0.96rem"},onClick:()=>H(R),children:R.name}),
-                        s.jsxs("div", {
-                          className:"filter-row", style:{marginTop:"0.2rem",gap:"0.3rem"}, children:[
-                            s.jsx("span", {className:"badge badge-sky",children:R.positions.join("/")}),
-                            s.jsx("span", {className:"badge badge-neutral",children:R.proTeam}),
-                            R.grades&&R.grades.signal!=="Earned"&&s.jsx("span", {className:`badge ${signalBadgeClass(R.grades.signal)}`,children:R.grades.signal}),
-                            qe&&s.jsxs("span", {className:"badge badge-purple",children:[s.jsx(pu, {size:11}), " ", qe.tags[0]||"Note"]})
-                          ]
+                        s.jsx(MobilePlayerChips, {
+                          player:R, evaluation:pe,
+                          extraChips:qe&&s.jsxs("span", {className:"badge badge-purple",children:[s.jsx(pu, {size:11}), " ", qe.tags[0]||"Note"]})
                         })
                       ]
                     }),
                     s.jsxs("div", {
                       style:{textAlign:"right",flexShrink:0}, children:[
-                        s.jsx("span", {className:`badge ${(pe?.compositeScore??50)>=82?"badge-green":(pe?.compositeScore??50)>=65?"badge-sky":"badge-neutral"} tabular`,children:`Val ${pe?.compositeScore??"—"}`}),
-                        R.grades&&s.jsxs("div", {className:"kpi-sub tabular",style:{marginTop:"0.2rem"},children:[R.grades.currentGrade,"→",R.grades.expectedGrade]})
+                        s.jsx("span", {className:`badge ${(pe?.compositeScore??50)>=82?"badge-green":(pe?.compositeScore??50)>=65?"badge-sky":"badge-neutral"} tabular`,children:`Val ${pe?.compositeScore??"—"}${pe?.impliedRank?` (#${pe.impliedRank})`:""}`})
                       ]
                     })
                   ]
                 }),
+                R.grades&&s.jsx(PlayerGradeStrip, {grades:R.grades}),
                 s.jsx("div", {
                   className:"m-stat-strip", children:pCats.map(He=> {
                     const val=R.stats[He.key];
@@ -3348,11 +3373,19 @@ function t1() {
                 }),
                 s.jsx("span", {className:"badge badge-sky",children:k.player.positions.join("/")}),
                 s.jsx("span", {className:"badge badge-neutral",children:k.player.proTeam}),
-                k.player.ecrRank&&s.jsxs("span", {className:"badge badge-neutral tabular",children:["ECR #",k.player.ecrRank]}),
+                isMobile&&k.player.age&&s.jsxs("span", {className:"badge badge-neutral tabular",children:["Age ",k.player.age]}),
+                isMobile&&k.player.grades&&s.jsxs("span", {className:`badge ${scoreGradeChipClass(k.player.grades.expectedScore)}`,children:["Grade ",k.player.grades.overallGrade]}),
+                k.player.ecrRank&&s.jsxs("span", {className:"badge badge-sky tabular",children:["ECR #",k.player.ecrRank]}),
+                isMobile&&k.player.adp&&s.jsxs("span", {className:"badge badge-neutral tabular",children:["ADP ",k.player.adp]}),
+                isMobile&&k.player.scarcityLabel&&k.player.scarcityBonus>0&&s.jsxs("span", {
+                  className:"badge badge-purple", children:[k.player.scarcityLabel, " (+", k.player.scarcityBonus, ")"]
+                }),
                 k.player.isProspect&&s.jsxs("span", {
                   className:"badge badge-purple", children:["PROS #", k.player.prospectRank, " • ", k.player.prospectFv, " FV"]
-                }), k.player.dynastyScore&&s.jsxs("span", {className:"badge badge-amber tabular",children:["Dynasty ",k.player.dynastyScore]}), k.player.grades&&s.jsx("span", {
+                }), k.player.dynastyScore&&s.jsxs("span", {className:"badge badge-amber tabular",children:["Dynasty ",k.player.dynastyScore, isMobile&&k.player.dynastyRank?` (#${k.player.dynastyRank})`:""]}), k.player.grades&&s.jsx("span", {
                   className:`badge ${signalBadgeClass(k.player.grades.signal)}`, children:k.player.grades.signal
+                }), isMobile&&k.evaluation?.isHot&&s.jsxs("span", {
+                  className:"badge badge-amber", children:[s.jsx(io, {size:11}), " Hot"]
                 })]
               }),
               k.player.grades&&s.jsx("div", {
@@ -3516,21 +3549,23 @@ function l1() {
                 s.jsxs("div", {
                   style:{minInlineSize:0,flex:1}, children:[
                     s.jsx("button", {type:"button",className:"player-btn",style:{fontSize:"0.95rem"},onClick:()=>A(p.player),children:p.player.name}),
-                    s.jsxs("div", {
-                      className:"filter-row", style:{marginTop:"0.2rem",gap:"0.3rem"}, children:[
-                        s.jsx("span", {className:"badge badge-neutral",children:p.player.positions.join("/")}),
-                        s.jsxs("span", {className:"badge badge-sky tabular",children:["Val ",p.evaluation.compositeScore]}),
-                        p.player.ecrRank&&s.jsxs("span", {className:"badge badge-neutral tabular",children:["ECR #",p.player.ecrRank]}),
-                        s.jsx("span", {className:`badge ${p.evaluation.compositeScore>=73?"badge-green":p.evaluation.compositeScore>=58?"badge-sky":"badge-neutral"}`,children:p.evaluation.tier})
-                      ]
+                    s.jsx(MobilePlayerChips, {
+                      player:p.player, evaluation:p.evaluation,
+                      extraChips:s.jsxs(s.Fragment, {
+                        children:[
+                          s.jsxs("span", {className:"badge badge-green tabular",children:["Val ",p.evaluation.compositeScore,"/100 (#",p.evaluation.impliedRank,")"]}),
+                          s.jsx("span", {className:`badge ${p.evaluation.compositeScore>=73?"badge-green":p.evaluation.compositeScore>=58?"badge-sky":"badge-neutral"}`,children:p.evaluation.tier})
+                        ]
+                      })
                     })
                   ]
                 }),
                 s.jsx("button", {
-                  type:"button", className:`btn btn-sm ${p.selected?"btn-primary":"btn-secondary"}`, onClick:()=>T(activeTeam.id, p.player.id, {selectedKeeper:!p.selected,isKeeper:!p.selected}), children:p.selected?"Kept ✓":"Keep"
+                  type:"button", className:`btn btn-sm ${p.selected?"btn-primary":"btn-secondary"}`, style:{flexShrink:0}, onClick:()=>T(activeTeam.id, p.player.id, {selectedKeeper:!p.selected,isKeeper:!p.selected}), children:p.selected?"Kept ✓":"Keep"
                 })
               ]
-            })
+            }),
+            p.player.grades&&s.jsx(PlayerGradeStrip, {grades:p.player.grades})
           ]
         }, p.player.id))
       }):s.jsx("div", {
@@ -5304,20 +5339,18 @@ function y1() {
                           s.jsx("button", {type:"button",className:"player-btn",style:{fontSize:"0.95rem"},onClick:()=>g(p),children:p.name})
                         ]
                       }),
-                      s.jsxs("div", {className:"kpi-sub",children:[p.positions.join("/")," • ",p.proTeam," • Age ",p.age||"—",p.isProspect?` • ${p.prospectFv} FV`:""]})
+                      s.jsx(MobilePlayerChips, {
+                        player:p, evaluation:T.get(p.id),
+                        extraChips:T.get(p.id)&&s.jsxs("span", {className:"badge badge-green tabular",children:["Val ",T.get(p.id).compositeScore,"/100 (#",T.get(p.id).impliedRank,")"]})
+                      })
                     ]
                   }),
                   s.jsx("span", {
-                    className:`badge ${(p.dynastyScore||0)>=90?"badge-amber":(p.dynastyScore||0)>=80?"badge-green":(p.dynastyScore||0)>=68?"badge-sky":"badge-neutral"} tabular`, children:`${p.dynastyScore} • ${p.dynastyTier}`
+                    className:`badge ${(p.dynastyScore||0)>=90?"badge-amber":(p.dynastyScore||0)>=80?"badge-green":(p.dynastyScore||0)>=68?"badge-sky":"badge-neutral"} tabular`, style:{flexShrink:0}, children:`${p.dynastyScore} • ${p.dynastyTier}`
                   })
                 ]
               }),
-              p.grades&&s.jsxs("div", {
-                style:{display:"flex",alignItems:"center",justifyContent:"space-between",gap:"0.4rem",flexWrap:"wrap"}, children:[
-                  s.jsx(PlayerGradeStrip, {grades:p.grades,show2080:!0}),
-                  s.jsx("span", {className:`badge ${signalBadgeClass(p.grades.signal)}`,children:p.grades.signal})
-                ]
-              }),
+              p.grades&&s.jsx(PlayerGradeStrip, {grades:p.grades,show2080:!0}),
               s.jsx("div", {className:"kpi-sub tabular",children:format2027Line(p)}),
               s.jsxs("div", {
                 style:{display:"flex",alignItems:"center",justifyContent:"space-between",gap:"0.4rem"}, children:[
@@ -5597,29 +5630,20 @@ function b1() {
                               s.jsx("button", {type:"button",className:"player-btn",style:{fontSize:"0.94rem"},onClick:()=>g(p),children:p.name})
                             ]
                           }),
-                          s.jsxs("div", {
-                            className:"filter-row", style:{marginTop:"0.2rem",gap:"0.3rem"}, children:[
-                              s.jsx("span", {className:"badge badge-sky",children:p.positions.join("/")}),
-                              s.jsx("span", {className:"badge badge-neutral",children:p.proTeam}),
-                              s.jsxs("span", {className:"kpi-sub tabular",children:["ECR #",p.ecrRank||"—"]}),
-                              ow?s.jsxs("span", {className:`badge ${ow.team.isUser?"badge-green":ow.kept?"badge-purple":"badge-neutral"}`,children:[ow.team.name, ow.kept?" (K)":""]}):s.jsx("button", {type:"button",className:"btn btn-primary btn-sm",style:{padding:"0.12rem 0.45rem",minBlockSize:"auto",fontSize:"0.72rem"},onClick:()=>_(p.id, r.id),children:"+ FA"})
-                            ]
+                          s.jsx(MobilePlayerChips, {
+                            player:p, evaluation:ev,
+                            extraChips:ow?s.jsxs("span", {className:`badge ${ow.team.isUser?"badge-green":ow.kept?"badge-purple":"badge-neutral"}`,children:[ow.team.name, ow.kept?" (K)":""]}):s.jsx("button", {type:"button",className:"btn btn-primary btn-sm",style:{padding:"0.12rem 0.45rem",minBlockSize:"auto",fontSize:"0.72rem"},onClick:()=>_(p.id, r.id),children:"+ FA"})
                           })
                         ]
                       }),
                       s.jsxs("div", {
                         style:{textAlign:"right",flexShrink:0}, children:[
-                          s.jsx("span", {className:`badge ${(ev?.compositeScore??50)>=82?"badge-green":(ev?.compositeScore??50)>=65?"badge-sky":"badge-neutral"} tabular`,children:`Val ${ev?.compositeScore??"—"}`})
+                          s.jsx("span", {className:`badge ${(ev?.compositeScore??50)>=82?"badge-green":(ev?.compositeScore??50)>=65?"badge-sky":"badge-neutral"} tabular`,children:`Val ${ev?.compositeScore??"—"}${ev?.impliedRank?` (#${ev.impliedRank})`:""}`})
                         ]
                       })
                     ]
                   }),
-                  p.grades&&s.jsxs("div", {
-                    style:{display:"flex",alignItems:"center",justifyContent:"space-between",gap:"0.4rem",flexWrap:"wrap"}, children:[
-                      s.jsx(PlayerGradeStrip, {grades:p.grades}),
-                      s.jsx("span", {className:`badge ${signalBadgeClass(p.grades.signal)}`,children:p.grades.signal})
-                    ]
-                  }),
+                  p.grades&&s.jsx(PlayerGradeStrip, {grades:p.grades}),
                   s.jsx("div", {
                     className:"m-stat-strip", children:orderedCats.map(c=> {
                       const val=p.stats[c.key];

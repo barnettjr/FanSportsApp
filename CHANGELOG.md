@@ -1,5 +1,10 @@
 # RosterIQ Changelog
 
+## v2.9.1 — 2026-12-26
+- **Full Player Chips on Mobile View:**
+  - Unhid `ECR #`, `ADP`, `Position Scarcity` (e.g., `Premium (SP) (+3)`), and `Dynasty` chips in the mobile **Player Card** modal header so mobile displays 100% of the same chips as desktop.
+  - Added a unified `MobilePlayerChips` chip strip across mobile player cards in **Rosters**, **Free Agents**, **All-MLB Leaderboard**, **Keeper Planner**, and **Dynasty Rankings** (showing Position, Team, Age, Value, Grade, Signal, ECR, ADP, Position Scarcity, Dynasty, Prospect, and Hot chips with clean compact mobile wrapping).
+
 ## v2.9.0 — 2026-12-26
 - **Two-Way Player Split (e.g., Shohei Ohtani Batter & Pitcher):**
   - Automatically splits two-way MLB players (such as **Shohei Ohtani** and any player with `TWP` status or qualifying MLB hitting & pitching volume) into two independent fantasy players — **`Shohei Ohtani (Batter)`** (`Util`) and **`Shohei Ohtani (Pitcher)`** (`SP`) — matching Yahoo Fantasy Baseball and standard fantasy leagues.
