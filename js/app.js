@@ -1,5 +1,5 @@
 /**
- * RosterIQ Application & UI Views (v2.6.0 • 2026-12-25)
+ * RosterIQ Application & UI Views (v2.7.0 • 2026-12-26)
  * ---------------------------------------------------------------------------
  * - AppProvider context with newest-wins Auto-Sync (load, focus, edits/notes, pagehide)
  * - Responsive desktop sidebar & touch-friendly mobile navigation shell
@@ -50,7 +50,7 @@ import {
   Yv,
   Dn,
   Vv
-} from "./vendor.js?v=2.6.0";
+} from "./vendor.js?v=2.7.0";
 
 import {
   APP_VERSION,
@@ -85,6 +85,12 @@ import {
   qa,
   no,
   Cp,
+  generateFantasySchedule,
+  getUpcomingFantasySchedule,
+  fetchUpcomingMlbSchedule,
+  predictWeeklyMatchup,
+  createSeasonArchive,
+  rolloverToNextSeason,
   Wh,
   to,
   Ep,
@@ -117,7 +123,7 @@ import {
   Yp,
   Gp,
   kp
-} from "./engine.js?v=2.6.0";
+} from "./engine.js?v=2.7.0";
 
 import {
   gradeMetric,
@@ -125,7 +131,7 @@ import {
   getProspectScoutReport,
   fetchPlayerDeepIntel,
   getResearchLinks
-} from "./analytics.js?v=2.6.0";
+} from "./analytics.js?v=2.7.0";
 
 const sy=L.createContext(null);
 function Vp({children:o}) {
@@ -134,13 +140,28 @@ function Vp({children:o}) {
       const next=typeof upd=="function"?upd(prev):upd;
       return next===prev?prev:{...next,updatedAt:new Date().toISOString()}
     })
-  }, []), [g, d]=L.useState(()=>Lp()), [h, p]=L.useState(!1), [w, H]=L.useState(()=>Op()), [syncStatus, setSyncStatus]=L.useState(()=>Op()?"synced":"idle"), [U, j]=L.useState(null), [O, J]=L.useState(null), [$, k]=L.useState(()=>new Map), [ue, G]=L.useState(!1), [z, X]=L.useState("dashboard"), [statMode, setStatMode]=L.useState("proj2027"), [ee, he]=L.useState(null), [be, xe]=L.useState(!1), [Be, oe]=L.useState(null), ge=L.useRef(null), V=L.useRef(A), gRef=L.useRef(g);
+  }, []), [g, d]=L.useState(()=>Lp()), [h, p]=L.useState(!1), [w, H]=L.useState(()=>Op()), [syncStatus, setSyncStatus]=L.useState(()=>Op()?"synced":"idle"), [U, j]=L.useState(null), [O, J]=L.useState(null), [weekSchedule, setWeekSchedule]=L.useState(null), [ue, G]=L.useState(!1), [z, X]=L.useState("dashboard"), [rosterSubDefault, setRosterSubDefault]=L.useState("manage"), [statMode, setStatMode]=L.useState("proj2027"), [ee, he]=L.useState(null), [be, xe]=L.useState(!1), [isArchiveModalOpen, setArchiveModalOpen]=L.useState(!1), [Be, oe]=L.useState(null), ge=L.useRef(null), V=L.useRef(A), gRef=L.useRef(g);
   V.current=A;
   gRef.current=g;
   const ye=L.useMemo(()=>Mp(A.enabledCategoryKeys), [A.enabledCategoryKeys]), te=L.useMemo(()=>enrichMlbWithProspectsAndDynasty(y?.players??[], ye, statMode, A.yahooPositions), [y, ye, statMode, A.yahooPositions]), ie=L.useMemo(()=>new Map(te.map(F=>[F.id, F])), [te]), Se=L.useMemo(()=>A.teams.find(F=>F.isUser)??A.teams[0], [A.teams]), tt=L.useMemo(()=>zp(te, ye), [te, ye]), Q=L.useMemo(()=>no(A.teams, ie, ye, tt), [A.teams, ie, ye, tt]), re=L.useMemo(()=> {
     const F=A.teams.filter(K=>K.id!==Se.id);
     return F.find(K=>K.id===A.activeMatchup.opponentTeamId)??F[0]??null
-  }, [A.teams, A.activeMatchup.opponentTeamId, Se.id]), v=L.useMemo(()=>re?Cp(Se, re, ie, ye, $):null, [Se, re, ie, ye, $]);
+  }, [A.teams, A.activeMatchup.opponentTeamId, Se.id]);
+  const fantasySchedule=L.useMemo(()=>getUpcomingFantasySchedule(A.season, A.weekDateOverrides), [A.season, A.weekDateOverrides]);
+  const selectedWeek=L.useMemo(()=> {
+    const up=fantasySchedule.upcomingWeeks;
+    return up.find(wk=>wk.weekNum===Number(A.activeMatchup.weekNum))||up[0];
+  }, [fantasySchedule, A.activeMatchup.weekNum]);
+  const v=L.useMemo(()=>re&&selectedWeek?predictWeeklyMatchup(Se, re, ie, ye, tt, weekSchedule, selectedWeek):null, [Se, re, ie, ye, tt, weekSchedule, selectedWeek]);
+  L.useEffect(()=> {
+    if(!selectedWeek)return;
+    let active=!0;
+    G(!0);
+    fetchUpcomingMlbSchedule(selectedWeek.startDate, selectedWeek.endDate).then(sched=> {
+      if(active){setWeekSchedule(sched);G(!1)}
+    }).catch(()=>{if(active)G(!1)});
+    return()=>{active=!1};
+  }, [selectedWeek?.startDate, selectedWeek?.endDate]);
   const runAutoSyncNow = L.useCallback((reason = "auto") => {
     const cfg = gRef.current;
     if (!cfg.autoSync || !cfg.clientId) return Promise.resolve();
@@ -232,15 +253,36 @@ function Vp({children:o}) {
     }
   }, []);
   const ce=L.useCallback(async F=> {
-    const K=F??A.activeMatchup;
-    if(!(!K.startDate||!K.endDate)) {
-      G(!0);
-      try {
-        const le=await Sp(y?.season||A.season, K.startDate, K.endDate);
-        k(le), le.size===0?j(`No MLB games recorded between ${K.startDate} and ${K.endDate} — showing full-season head-to-head comparison instead.`):j(`Loaded live MLB stats for ${K.startDate} to ${K.endDate} (${le.size} active players).`)
-      }catch(le){J(le instanceof Error?le.message:"Could not fetch MLB date-range stats.")}finally{G(!1)}
-    }
-  }, [A.activeMatchup, A.season, y?.season]), ae=L.useCallback(F=>{d(F),Gh(F)}, []), Ee=L.useCallback(async(F=!0, q=null)=> {
+    const target=F||selectedWeek;
+    if(!target?.startDate||!target?.endDate)return;
+    G(!0);
+    try {
+      const sched=await fetchUpcomingMlbSchedule(target.startDate, target.endDate);
+      setWeekSchedule(sched);
+      j(sched.isLiveSchedule?`Synced official MLB schedule for ${target.label} (${sched.totalGames} MLB games scheduled).`:`Using projected MLB daily schedule for ${target.label} (${target.startDate} to ${target.endDate}).`);
+    }catch(le){J(le instanceof Error?le.message:"Could not fetch upcoming MLB schedule.")}finally{G(!1)}
+  }, [selectedWeek]), setWeekDates=L.useCallback((seasonYr, weekNum, startDate, endDate)=> {
+    _(K=> {
+      const syKey=String(seasonYr);
+      const curSeasonOv={...(K.weekDateOverrides?.[syKey]||{})};
+      curSeasonOv[String(weekNum)]={startDate,endDate};
+      return {
+        ...K,
+        weekDateOverrides:{...(K.weekDateOverrides||{}),[syKey]:curSeasonOv},
+        activeMatchup:{...K.activeMatchup,weekNum,startDate,endDate}
+      };
+    });
+  }, []), resetWeekDates=L.useCallback((seasonYr, weekNum)=> {
+    _(K=> {
+      const syKey=String(seasonYr);
+      const curSeasonOv={...(K.weekDateOverrides?.[syKey]||{})};
+      delete curSeasonOv[String(weekNum)];
+      return {
+        ...K,
+        weekDateOverrides:{...(K.weekDateOverrides||{}),[syKey]:curSeasonOv}
+      };
+    });
+  }, []), ae=L.useCallback(F=>{d(F),Gh(F)}, []), Ee=L.useCallback(async(F=!0, q=null)=> {
     const cfg=q||g;
     if(!cfg.clientId) {
       xe(!0);
@@ -436,6 +478,40 @@ function Vp({children:o}) {
     _(le=>({...le,savedTrades:[K,...le.savedTrades]}))
   }, []), qi=L.useCallback(F=> {
     _(K=>({...K,savedTrades:K.savedTrades.filter(le=>le.id!==F)}))
+  }, []), clearAllPlayerNotes=L.useCallback(()=> {
+    _(K=>({...K,playerNotes:{}}));
+    j("Cleared all player scouting notes.");
+  }, []), clearAllWatchlist=L.useCallback(()=> {
+    _(K=>({...K,watchlist:[]}));
+    j("Cleared your entire Watchlist.");
+  }, []), clearAllLeagueNotes=L.useCallback(()=> {
+    _(K=>({...K,leagueNotes:[]}));
+    j("Cleared all league strategy notes.");
+  }, []), clearAllNotesAndWatchlist=L.useCallback(()=> {
+    _(K=>({...K,playerNotes:{},leagueNotes:[],watchlist:[]}));
+    j("Cleared all notes, strategy notebook, and watchlist.");
+  }, []), archiveAndRolloverSeason=L.useCallback(opts=> {
+    const prevYr=V.current.season;
+    const nextYr=Number(opts?.nextSeason)||(Number(prevYr)+1);
+    _(K=>rolloverToNextSeason(K, opts));
+    setArchiveModalOpen(!1);
+    setRosterSubDefault("csv");
+    X("roster");
+    j(`Archived ${prevYr} season & started ${nextYr} season! Upload your new post-draft rosters below.`);
+  }, []), restoreSeasonArchive=L.useCallback(archId=> {
+    _(K=> {
+      const arch=(K.seasonArchives||[]).find(x=>x.id===archId);
+      if(!arch?.snapshot)return K;
+      return {
+        ...K,
+        ...arch.snapshot,
+        seasonArchives:K.seasonArchives
+      };
+    });
+    setArchiveModalOpen(!1);
+    j("Restored archived season snapshot.");
+  }, []), deleteSeasonArchive=L.useCallback(archId=> {
+    _(K=>({...K,seasonArchives:(K.seasonArchives||[]).filter(x=>x.id!==archId)}));
   }, []), wn=L.useCallback(F=>{_(F)}, []), Un=L.useCallback(()=>{j(null),J(null),B(null)}, []);
   return s.jsx(sy.Provider, {
     value: {
@@ -452,7 +528,7 @@ function Vp({children:o}) {
         ...K, yahooPositions: {
           ...(K.yahooPositions||{}), ...mapObj
         }
-      })), isLoadingMlb:r, mlbError:T, refreshMlbStats:Z, league:A, userTeam:Se, enabledCategories:ye, playerEvals:tt, teamProfiles:Q, liveMatchup:v, isLoadingMatchupRange:ue, refreshMatchupRangeStats:ce, activeTab:z, setActiveTab:X, inspectedPlayer:ee, setInspectedPlayer:he, isDriveModalOpen:be, setDriveModalOpen:xe, updateLeagueMeta:I, updateActiveMatchup:fe, addTeam:ht, renameTeam:Yt, updateTeamRecord:Ct, setUserTeamId:ft, deleteTeam:nt, assignPlayerToTeam:Le, bulkImportPlayers:Rt, swapWaiverPlayer:ml, executeTradeShift:Gt, updateKeeperRules:R, updateRosterEntryMeta:pe, applyKeeperSelectionIds:qe, getPlayerNote:He, upsertPlayerNote:dt, deletePlayerNote:On, addLeagueNote:Li, deleteLeagueNote:hl, isWatchlisted:Rn, toggleWatchlist:Bn, saveTradeScenario:vu, deleteTradeScenario:qi, replaceLeagueState:wn, driveConfig:g, updateDriveConfig:ae, isDriveBusy:h, driveSignedIn:w, syncStatus, notice:U, errorMsg:O, clearMessages:Un, syncSmartDrive, syncSaveToDrive:Ee, syncLoadFromDrive:P, disconnectDrive:je, pendingTradeDraft:Be, setPendingTradeDraft:oe
+      })), isLoadingMlb:r, mlbError:T, refreshMlbStats:Z, league:A, userTeam:Se, enabledCategories:ye, playerEvals:tt, teamProfiles:Q, fantasySchedule, selectedWeek, setWeekDates, resetWeekDates, liveMatchup:v, isLoadingMatchupRange:ue, refreshMatchupRangeStats:ce, activeTab:z, setActiveTab:X, rosterSubDefault, setRosterSubDefault, inspectedPlayer:ee, setInspectedPlayer:he, isDriveModalOpen:be, setDriveModalOpen:xe, isArchiveModalOpen, setArchiveModalOpen, updateLeagueMeta:I, updateActiveMatchup:fe, addTeam:ht, renameTeam:Yt, updateTeamRecord:Ct, setUserTeamId:ft, deleteTeam:nt, assignPlayerToTeam:Le, bulkImportPlayers:Rt, swapWaiverPlayer:ml, executeTradeShift:Gt, updateKeeperRules:R, updateRosterEntryMeta:pe, applyKeeperSelectionIds:qe, getPlayerNote:He, upsertPlayerNote:dt, deletePlayerNote:On, clearAllPlayerNotes, addLeagueNote:Li, deleteLeagueNote:hl, clearAllLeagueNotes, isWatchlisted:Rn, toggleWatchlist:Bn, clearAllWatchlist, clearAllNotesAndWatchlist, archiveAndRolloverSeason, restoreSeasonArchive, deleteSeasonArchive, saveTradeScenario:vu, deleteTradeScenario:qi, replaceLeagueState:wn, driveConfig:g, updateDriveConfig:ae, isDriveBusy:h, driveSignedIn:w, syncStatus, notice:U, errorMsg:O, clearMessages:Un, syncSmartDrive, syncSaveToDrive:Ee, syncLoadFromDrive:P, disconnectDrive:je, pendingTradeDraft:Be, setPendingTradeDraft:oe
     }, children:o
   })
 }
@@ -717,7 +793,7 @@ function Xh({size:o=36}) {
 }
 function Qv({children:o}) {
   const {
-    mlbDb:y, mlbPlayers:f, isLoadingMlb:r, mlbError:S, refreshMlbStats:T, league:B, activeTab:A, setActiveTab:_, driveConfig:g, driveSignedIn:d, syncStatus, syncSmartDrive, isDriveBusy, setDriveModalOpen:h, notice:p, errorMsg:w, clearMessages:H, statMode, setStatMode
+    mlbDb:y, mlbPlayers:f, isLoadingMlb:r, mlbError:S, refreshMlbStats:T, league:B, activeTab:A, setActiveTab:_, driveConfig:g, driveSignedIn:d, syncStatus, syncSmartDrive, isDriveBusy, setDriveModalOpen:h, setArchiveModalOpen, notice:p, errorMsg:w, clearMessages:H, statMode, setStatMode
   }
   =zl(), isMobile=useIsMobile(), [moreOpen, setMoreOpen]=L.useState(!1), U=new Date().getFullYear(), j=[U, U-1, U-2];
   const pinnedTabs=Zh.filter(t=>MOBILE_PINNED_IDS.includes(t.id));
@@ -750,6 +826,12 @@ function Qv({children:o}) {
             style:{display:"inline-flex",alignItems:"center",gap:"0.45rem"}, children:[s.jsx(oy, {size:16,className:"text-purple"}), "Yahoo Fantasy League"]
           }),
           s.jsx("span", {className:"badge badge-purple",children:"Open ↗"})]
+        }),
+        s.jsxs("button", {
+          type:"button", className:"btn btn-secondary", style:{justifyContent:"space-between"}, onClick:()=>setArchiveModalOpen(!0), children:[s.jsxs("span", {
+            style:{display:"inline-flex",alignItems:"center",gap:"0.45rem"}, children:[s.jsx(fv, {size:16}), "Season Archive"]
+          }),
+          s.jsxs("span", {className:"badge badge-neutral tabular",children:[B.season," • ",(B.seasonArchives||[]).length]})]
         }),
         s.jsxs("button", {
           type:"button", className:"btn btn-secondary", style:{justifyContent:"space-between"}, onClick:()=>h(!0), children:[s.jsxs("span", {
@@ -867,6 +949,17 @@ function Qv({children:o}) {
                 ]
               }),
               s.jsxs("span", {className:"badge badge-purple",children:[s.jsx(oy, {size:13}), " Open ↗"]})
+            ]
+          }),
+          s.jsxs("button", {
+            type:"button", className:"m-player-card", style:{flexDirection:"row",alignItems:"center",justifyContent:"space-between",textAlign:"left"}, onClick:()=>{setMoreOpen(!1);setArchiveModalOpen(!0)}, children:[
+              s.jsxs("div", {
+                children:[
+                  s.jsxs("div", {style:{fontWeight:700,fontSize:"0.86rem"},children:["Season Archive & Rollover (",B.season,")"]}),
+                  s.jsxs("div", {className:"kpi-sub",children:[(B.seasonArchives||[]).length," archived season",(B.seasonArchives||[]).length===1?"":"s"," • Start next year"]})
+                ]
+              }),
+              s.jsx("span", {className:"badge badge-sky",children:"Manage"})
             ]
           }),
           s.jsxs("div", {
@@ -1926,11 +2019,179 @@ function Kv() {
     })]
   })
 }
+function SeasonArchiveModal() {
+  const {
+    league:o, isArchiveModalOpen:open, setArchiveModalOpen:setOpen, archiveAndRolloverSeason, restoreSeasonArchive, deleteSeasonArchive
+  } = zl();
+  const ref = L.useRef(null);
+  const [nextSeason, setNextSeason] = L.useState(() => (Number(o.season) || new Date().getFullYear()) + 1);
+  const [archiveFirst, setArchiveFirst] = L.useState(!0);
+  const [clearRosters, setClearRosters] = L.useState(!0);
+  const [clearDraft, setClearDraft] = L.useState(!0);
+  const [clearNotesWatchlist, setClearNotesWatchlist] = L.useState(!0);
+  const [removeOpponentTeams, setRemoveOpponentTeams] = L.useState(!1);
+  const [expandedId, setExpandedId] = L.useState(null);
+
+  L.useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    if (open) {
+      setNextSeason((Number(o.season) || new Date().getFullYear()) + 1);
+      el.open || el.showModal();
+    } else if (el.open) {
+      el.close();
+    }
+  }, [open, o.season]);
+
+  const archives = Array.isArray(o.seasonArchives) ? o.seasonArchives : [];
+  const totalPlayers = (o.teams || []).reduce((sum, t) => sum + (t.roster?.length || 0), 0);
+
+  const downloadArchive = (arch) => {
+    const blob = new Blob([JSON.stringify(arch, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `rosteriq-archive-${arch.season}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleRollover = () => {
+    const msg = archiveFirst
+      ? `Archive your ${o.season} season (${totalPlayers} rostered players) and start fresh for the ${nextSeason} season?`
+      : `Clear your ${o.season} data WITHOUT archiving and roll to ${nextSeason}?`;
+    if (!window.confirm(msg)) return;
+    archiveAndRolloverSeason({
+      nextSeason,
+      archiveFirst,
+      clearRosters,
+      clearDraft,
+      clearNotesWatchlist,
+      removeOpponentTeams
+    });
+  };
+
+  return s.jsx("dialog", {
+    ref,
+    className: "app-dialog",
+    "aria-labelledby": "archive-dialog-title",
+    onClose: () => { ref.current && (ref.current.returnValue = ""); setOpen(!1); },
+    closedby: "any",
+    children: s.jsxs(s.Fragment, {
+      children: [
+        s.jsxs("div", {
+          className: "dialog-header",
+          children: [
+            s.jsxs("div", {
+              children: [
+                s.jsxs("h1", { id: "archive-dialog-title", className: "dialog-title", children: ["Season Archive & New-Season Rollover"] }),
+                s.jsxs("p", { className: "card-subtitle", children: ["Currently tracking ", s.jsx("strong", { children: `${o.season} Season` }), " (", o.teams.length, " teams • ", totalPlayers, " rostered players). Archive & reset cleanly after every draft (2027, 2028, 2029…)."] })
+              ]
+            }),
+            s.jsx("button", {
+              type: "button", className: "dialog-close-btn", onClick: () => ref.current?.close(), "aria-label": "Close season archive",
+              children: s.jsx(Dn, { size: 22 })
+            })
+          ]
+        }),
+        s.jsxs("div", {
+          className: "dialog-body",
+          children: [
+            s.jsxs("section", {
+              style: { background: "var(--surface-elev)", border: "1px solid var(--border)", borderRadius: "var(--radius-md)", padding: "0.85rem", display: "flex", flexDirection: "column", gap: "0.65rem" },
+              children: [
+                s.jsxs("div", {
+                  style: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.5rem", flexWrap: "wrap" },
+                  children: [
+                    s.jsxs("strong", { style: { fontSize: "0.94rem" }, children: ["1. Archive ", o.season, " & Start Next Season"] }),
+                    s.jsxs("label", {
+                      style: { display: "inline-flex", alignItems: "center", gap: "0.4rem", fontSize: "0.82rem" },
+                      children: [
+                        s.jsx("span", { className: "muted", children: "New Season:" }),
+                        s.jsx("input", {
+                          type: "number", className: "input tabular", style: { width: 88, padding: "0.28rem 0.5rem" }, min: 2025, max: 2050, value: nextSeason, onChange: e => setNextSeason(Number(e.target.value) || (Number(o.season) + 1))
+                        })
+                      ]
+                    })
+                  ]
+                }),
+                s.jsxs("div", {
+                  style: { display: "flex", flexDirection: "column", gap: "0.4rem", fontSize: "0.84rem" },
+                  children: [
+                    s.jsxs("label", { style: { display: "inline-flex", alignItems: "center", gap: "0.5rem", cursor: "pointer" }, children: [s.jsx("input", { type: "checkbox", checked: archiveFirst, onChange: e => setArchiveFirst(e.target.checked) }), s.jsxs("span", { children: ["Save full ", s.jsx("strong", { children: o.season }), " archive snapshot (rosters, keepers, cheat sheet, trades, notes & watchlist)"] })] }),
+                    s.jsxs("label", { style: { display: "inline-flex", alignItems: "center", gap: "0.5rem", cursor: "pointer" }, children: [s.jsx("input", { type: "checkbox", checked: clearRosters, onChange: e => setClearRosters(e.target.checked) }), s.jsx("span", { children: "Clear all team rosters so you can upload new post-draft rosters" })] }),
+                    s.jsxs("label", { style: { display: "inline-flex", alignItems: "center", gap: "0.5rem", cursor: "pointer" }, children: [s.jsx("input", { type: "checkbox", checked: clearDraft, onChange: e => setClearDraft(e.target.checked) }), s.jsx("span", { children: "Reset league keepers, draft cheat sheet & saved trades" })] }),
+                    s.jsxs("label", { style: { display: "inline-flex", alignItems: "center", gap: "0.5rem", cursor: "pointer" }, children: [s.jsx("input", { type: "checkbox", checked: clearNotesWatchlist, onChange: e => setClearNotesWatchlist(e.target.checked) }), s.jsx("span", { children: "Clear player notes, strategy notes & watchlist" })] }),
+                    s.jsxs("label", { style: { display: "inline-flex", alignItems: "center", gap: "0.5rem", cursor: "pointer" }, children: [s.jsx("input", { type: "checkbox", checked: removeOpponentTeams, onChange: e => setRemoveOpponentTeams(e.target.checked) }), s.jsx("span", { children: "Also remove opponent team shells (unchecked keeps team names ready for import)" })] })
+                  ]
+                }),
+                s.jsx("button", {
+                  type: "button", className: "btn btn-primary", onClick: handleRollover,
+                  children: `Archive ${o.season} & Start ${nextSeason} Season`
+                })
+              ]
+            }),
+            s.jsxs("section", {
+              style: { display: "flex", flexDirection: "column", gap: "0.55rem" },
+              children: [
+                s.jsxs("h2", { style: { fontSize: "0.94rem" }, children: ["2. Archived Seasons Vault (", archives.length, ")"] }),
+                archives.length === 0 ? s.jsx("p", { className: "card-subtitle", children: "No archived seasons yet. When you finish a season or draft, archive it above to store a permanent snapshot synced to Google Drive." }) :
+                archives.map(arch => {
+                  const isExp = expandedId === arch.id;
+                  return s.jsxs("article", {
+                    style: { background: "var(--surface-elev)", border: "1px solid var(--border)", borderRadius: "var(--radius-md)", padding: "0.75rem", display: "flex", flexDirection: "column", gap: "0.45rem" },
+                    children: [
+                      s.jsxs("div", {
+                        style: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.5rem", flexWrap: "wrap" },
+                        children: [
+                          s.jsxs("div", {
+                            children: [
+                              s.jsxs("strong", { style: { fontSize: "0.9rem" }, children: [arch.season, " Season — ", arch.leagueName] }),
+                              s.jsxs("div", { className: "kpi-sub", children: ["Archived ", new Date(arch.archivedAt).toLocaleDateString(), " • ", arch.teamCount, " teams • ", arch.playerCount, " players • ", arch.notesCount, " notes"] })
+                            ]
+                          }),
+                          s.jsxs("div", {
+                            className: "filter-row",
+                            children: [
+                              s.jsx("button", { type: "button", className: "btn btn-secondary btn-sm", onClick: () => setExpandedId(isExp ? null : arch.id), children: isExp ? "Hide" : "Inspect" }),
+                              s.jsxs("button", { type: "button", className: "btn btn-secondary btn-sm", onClick: () => downloadArchive(arch), children: [s.jsx(fv, { size: 13 }), " JSON"] }),
+                              s.jsx("button", { type: "button", className: "btn btn-secondary btn-sm", onClick: () => { if (window.confirm(`Restore ${arch.season} season snapshot as your active league?`)) restoreSeasonArchive(arch.id); }, children: "Restore" }),
+                              s.jsx("button", { type: "button", className: "btn btn-danger btn-sm", "aria-label": `Delete ${arch.season} archive`, onClick: () => { if (window.confirm(`Permanently delete ${arch.season} archive?`)) deleteSeasonArchive(arch.id); }, children: s.jsx(Hi, { size: 14 }) })
+                            ]
+                          })
+                        ]
+                      }),
+                      isExp && arch.snapshot?.teams && s.jsx("div", {
+                        style: { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))", gap: "0.4rem", paddingTop: "0.35rem", borderTop: "1px solid var(--border)" },
+                        children: arch.snapshot.teams.map(t => s.jsxs("div", {
+                          style: { background: "var(--surface)", border: "1px solid var(--border)", borderRadius: "var(--radius-sm)", padding: "0.45rem 0.6rem", fontSize: "0.78rem" },
+                          children: [
+                            s.jsxs("strong", { children: [t.isUser ? "★ " : "", t.name] }),
+                            s.jsxs("div", { className: "kpi-sub", children: [t.roster?.length || 0, " players • ", (t.roster || []).filter(r => r.selectedKeeper || r.isKeeper).length, " keepers"] })
+                          ]
+                        }, t.id))
+                      })
+                    ]
+                  }, arch.id);
+                })
+              ]
+            })
+          ]
+        }),
+        s.jsx("div", {
+          className: "dialog-footer",
+          children: s.jsx("button", { type: "button", className: "btn btn-primary btn-sm", onClick: () => ref.current?.close(), children: "Done" })
+        })
+      ]
+    })
+  });
+}
+
 function Jv() {
   const {
-    mlbPlayers:o, league:y, userTeam:f, enabledCategories:r, playerEvals:S, teamProfiles:T, liveMatchup:B, isLoadingMatchupRange:A, refreshMatchupRangeStats:_, updateLeagueMeta:g, updateActiveMatchup:d, updateTeamRecord:h, setActiveTab:p, setInspectedPlayer:w
+    mlbPlayers:o, league:y, userTeam:f, enabledCategories:r, playerEvals:S, teamProfiles:T, fantasySchedule, selectedWeek, setWeekDates, resetWeekDates, liveMatchup:B, isLoadingMatchupRange:A, refreshMatchupRangeStats:_, updateLeagueMeta:g, updateActiveMatchup:d, setArchiveModalOpen, setActiveTab:p, setInspectedPlayer:w
   }
-  =zl(), isMobile=useIsMobile(), [H, U]=L.useState(!1), [mDatesOpen, setMDatesOpen]=L.useState(!1), j=y.teams.filter(z=>z.id!==f.id), O=j.find(z=>z.id===y.activeMatchup.opponentTeamId)??j[0]??null, J=B?B.swingCategories.filter(z=>z.winner!=="user").map(z=>z.category.key):[], $=Wh(o, y.teams, f, r, S, T, J, {limit:3}), k=y.teams.reduce((z, X)=>z+X.roster.length, 0), ue=T.get(f.id), G=z=> {
+  =zl(), isMobile=useIsMobile(), [H, U]=L.useState(!1), [mDatesOpen, setMDatesOpen]=L.useState(!1), [showLineupDetail, setShowLineupDetail]=L.useState(!1), j=y.teams.filter(z=>z.id!==f.id), O=j.find(z=>z.id===y.activeMatchup.opponentTeamId)??j[0]??null, J=B?B.swingCategories.filter(z=>z.winner!=="user").map(z=>z.category.key):[], $=Wh(o, y.teams, f, r, S, T, J, {limit:3}), k=y.teams.reduce((z, X)=>z+X.roster.length, 0), ue=T.get(f.id), G=z=> {
     const X=y.enabledCategoryKeys.includes(z);
     if(X&&y.enabledCategoryKeys.length<=2)return;
     const ee=X?y.enabledCategoryKeys.filter(he=>he!==z):[...y.enabledCategoryKeys, z];
@@ -1998,19 +2259,18 @@ function Jv() {
       className:"card", children:[s.jsxs("div", {
         className:"card-header", children:[s.jsxs("div", {
           children:[s.jsxs("h2", {
-            className:"card-title", children:[s.jsx(Vv, {size:18,className:"text-green"}), isMobile?"Weekly Matchup":"H2H Categories Matchup Tracker"]
+            className:"card-title", children:[s.jsx(Vv, {size:18,className:"text-green"}), isMobile?"Predictive Matchup":"Predictive Weekly Matchup Forecast",
+            s.jsxs("span", {className:"badge badge-sky",children:[fantasySchedule.season, fantasySchedule.isOffseason?" Upcoming":" Active"]})]
           }),
-          !isMobile&&s.jsx("p", {
-            className:"card-subtitle", children:B?.usingRangeStats?`Live MLB box-score stats for ${y.activeMatchup.startDate} to ${y.activeMatchup.endDate}.`:"Select your weekly opponent and date range to pull live official MLB box scores — or compare full-season roster strength."
+          !isMobile&&s.jsxs("p", {
+            className:"card-subtitle", children:["Projects upcoming Mon–Sun fantasy weeks (22 Reg + 3 Playoff, no MLB postseason) using ",
+            s.jsx("strong", {children:"daily active starters only"}), " — bench hitters sit out and pitchers rotate daily."]
           })]
         }),
         s.jsxs("div", {
           className:"filter-row", children:[
-            isMobile&&j.length>0&&s.jsxs("button", {
-              type:"button", className:"btn btn-primary btn-sm", disabled:A, onClick:()=>void _(), children:[s.jsx(ev, {size:13}), A?"Pulling…":"Live Week"]
-            }),
             s.jsxs("button", {
-              type:"button", className:"btn btn-secondary btn-sm", onClick:()=>U(z=>!z), children:[s.jsx(Tv, {size:15}), isMobile?"Cats":" League & Categories"]
+              type:"button", className:"btn btn-secondary btn-sm", onClick:()=>U(z=>!z), children:[s.jsx(Tv, {size:15}), isMobile?"Settings":" League & Settings"]
             })
           ]
         })]
@@ -2048,42 +2308,89 @@ function Jv() {
               }, z.key)
             })
           })]
+        }),
+        s.jsxs("div", {
+          style:{display:"flex",alignItems:"center",justifyContent:"space-between",gap:"0.5rem",flexWrap:"wrap",paddingTop:"0.45rem",borderTop:"1px solid var(--border)"}, children:[
+            s.jsxs("span", {className:"kpi-sub",children:["Current Season: ", s.jsx("strong", {children:y.season}), " • ", (y.seasonArchives||[]).length, " archived season", (y.seasonArchives||[]).length===1?"":"s"]}),
+            s.jsxs("button", {type:"button",className:"btn btn-secondary btn-sm",onClick:()=>setArchiveModalOpen(!0),children:[s.jsx(fv, {size:14}), " Archive Season / Rollover"]})
+          ]
         })]
       }), j.length>0?s.jsxs(s.Fragment, {
         children:[
         isMobile&&B&&s.jsxs("div", {
           style:{display:"flex",alignItems:"center",justifyContent:"space-between",gap:"0.5rem",background:"var(--surface-elev)",border:"1px solid var(--border)",borderRadius:"var(--radius-md)",padding:"0.65rem 0.8rem"}, children:[
-            s.jsxs("div", {style:{minInlineSize:0},children:[s.jsx("div", {style:{fontWeight:800,fontSize:"0.84rem"},children:f.name}), s.jsxs("div", {className:"kpi-sub tabular",children:[f.wins,"-",f.losses]})]}),
+            s.jsxs("div", {style:{minInlineSize:0},children:[s.jsx("div", {style:{fontWeight:800,fontSize:"0.84rem"},children:f.name}), s.jsx("div", {className:"kpi-sub tabular",children:selectedWeek?.shortLabel||"Wk 1"})]}),
             s.jsx("div", {className:`tabular ${B.userWins>B.oppWins?"text-green":B.userWins<B.oppWins?"text-rose":""}`,style:{fontSize:"1.45rem",fontWeight:900},children:`${B.userWins}-${B.oppWins}${B.ties?`-${B.ties}`:""}`}),
-            s.jsxs("div", {style:{textAlign:"right",minInlineSize:0},children:[s.jsx("div", {style:{fontWeight:700,fontSize:"0.8rem"},children:O?.name||"Opp"}), s.jsx("button", {type:"button",className:"btn btn-ghost btn-sm",style:{padding:"0.1rem 0.25rem",minBlockSize:"auto",fontSize:"0.72rem",color:"var(--sky)"},onClick:()=>setMDatesOpen(v=>!v),children:mDatesOpen?"Hide ▴":"Opp / Dates ▾"})]})
+            s.jsxs("div", {style:{textAlign:"right",minInlineSize:0},children:[s.jsx("div", {style:{fontWeight:700,fontSize:"0.8rem"},children:O?.name||"Opp"}), s.jsx("button", {type:"button",className:"btn btn-ghost btn-sm",style:{padding:"0.1rem 0.25rem",minBlockSize:"auto",fontSize:"0.72rem",color:"var(--sky)"},onClick:()=>setMDatesOpen(v=>!v),children:mDatesOpen?"Hide ▴":"Week / Opp ▾"})]})
           ]
         }),
         (!isMobile||mDatesOpen)&&s.jsxs("div", {
           style: {
-            display:"grid", gridTemplateColumns:"repeat(auto-fit, minmax(155px, 1fr))", gap:"0.6rem", alignItems:"end"
+            display:"grid", gridTemplateColumns:"repeat(auto-fit, minmax(150px, 1fr))", gap:"0.6rem", alignItems:"end"
           }, children:[s.jsxs("label", {
-            style:{display:"flex",flexDirection:"column",gap:"0.2rem",fontSize:"0.8rem"}, children:[s.jsx("span", {className:"muted",children:"Opponent This Week"}),
+            style:{display:"flex",flexDirection:"column",gap:"0.2rem",fontSize:"0.8rem"}, children:[s.jsx("span", {className:"muted",children:"Upcoming Fantasy Week (22 Reg + 3 PO)"}),
+            s.jsx("select", {
+              className:"select", value:String(selectedWeek?.weekNum??1), onChange:z=> {
+                const wn=Number(z.target.value);
+                const wk=fantasySchedule.upcomingWeeks.find(x=>x.weekNum===wn);
+                if(wk)d({weekNum:wk.weekNum,startDate:wk.startDate,endDate:wk.endDate,weekLabel:wk.label});
+              }, children:fantasySchedule.upcomingWeeks.map(wk=>s.jsx("option", {value:String(wk.weekNum),children:`${wk.label} (${wk.startDate.slice(5)}–${wk.endDate.slice(5)})`}, wk.weekNum))
+            })]
+          }),
+          s.jsxs("label", {
+            style:{display:"flex",flexDirection:"column",gap:"0.2rem",fontSize:"0.8rem"}, children:[s.jsx("span", {className:"muted",children:"Opponent"}),
             s.jsx("select", {
               className:"select", value:O?.id??"", onChange:z=>d({opponentTeamId:z.target.value}), children:j.map(z=>s.jsxs("option", {value:z.id,children:[z.name," (",z.roster.length," players)"]}, z.id))
             })]
           }),
           s.jsxs("label", {
-            style:{display:"flex",flexDirection:"column",gap:"0.2rem",fontSize:"0.8rem"}, children:[s.jsx("span", {className:"muted",children:"Week Start"}),
+            style:{display:"flex",flexDirection:"column",gap:"0.2rem",fontSize:"0.8rem"}, children:[s.jsx("span", {className:"muted",children:"Start (Mon / Custom)"}),
             s.jsx("input", {
-              type:"date", className:"input", value:y.activeMatchup.startDate, onChange:z=>d({startDate:z.target.value})
+              type:"date", className:"input", value:selectedWeek?.startDate??"", onChange:z=>selectedWeek&&setWeekDates(fantasySchedule.season, selectedWeek.weekNum, z.target.value, selectedWeek.endDate)
             })]
           }),
           s.jsxs("label", {
-            style:{display:"flex",flexDirection:"column",gap:"0.2rem",fontSize:"0.8rem"}, children:[s.jsx("span", {className:"muted",children:"Week End"}),
+            style:{display:"flex",flexDirection:"column",gap:"0.2rem",fontSize:"0.8rem"}, children:[s.jsx("span", {className:"muted",children:"End (Sun / Custom)"}),
             s.jsx("input", {
-              type:"date", className:"input", value:y.activeMatchup.endDate, onChange:z=>d({endDate:z.target.value})
+              type:"date", className:"input", value:selectedWeek?.endDate??"", onChange:z=>selectedWeek&&setWeekDates(fantasySchedule.season, selectedWeek.weekNum, selectedWeek.startDate, z.target.value)
             })]
           }),
-          !isMobile&&s.jsxs("button", {
-            type:"button", className:"btn btn-primary btn-sm", disabled:A, onClick:()=>void _(), children:[s.jsx(ev, {size:14}), A?"Pulling Box Scores…":"Pull Live Week Stats"]
+          s.jsxs("div", {
+            className:"filter-row", children:[
+              s.jsxs("button", {
+                type:"button", className:"btn btn-secondary btn-sm", disabled:A, onClick:()=>void _(selectedWeek), children:[s.jsx(ev, {size:14}), A?"Syncing…":"Sync MLB Sched"]
+              }),
+              selectedWeek?.isCustomDates&&s.jsx("button", {
+                type:"button", className:"btn btn-ghost btn-sm", onClick:()=>resetWeekDates(fantasySchedule.season, selectedWeek.weekNum), children:"Reset Mon–Sun"
+              })
+            ]
           })]
         }), B&&s.jsxs(s.Fragment, {
-          children:[s.jsx("div", {
+          children:[
+          s.jsxs("div", {
+            style:{display:"flex",alignItems:"center",justifyContent:"space-between",gap:"0.5rem",flexWrap:"wrap",background:"var(--surface-elev)",border:"1px solid var(--border)",borderRadius:"var(--radius-sm)",padding:"0.5rem 0.7rem",fontSize:"0.78rem"}, children:[
+              s.jsxs("div", {
+                className:"filter-row", style:{gap:"0.35rem"}, children:[
+                  s.jsx("span", {className:`badge ${B.usingLiveSchedule?"badge-green":"badge-sky"}`,children:B.usingLiveSchedule?"Official MLB Schedule":"Projected MLB Schedule"}),
+                  s.jsxs("span", {className:"tabular",children:[s.jsx("strong", {children:B.userLineup.activeBatterGames}), " active batter-G (", B.userLineup.benchedBatterGames, " bench excluded) • ", s.jsx("strong", {children:B.userLineup.activeSpStarts}), " SP starts • ", s.jsx("strong", {children:B.userLineup.activeRpApps}), " RP apps"]})
+                ]
+              }),
+              s.jsx("button", {
+                type:"button", className:"btn btn-ghost btn-sm", style:{padding:"0.12rem 0.4rem",minBlockSize:"auto",fontSize:"0.74rem",color:"var(--sky)"}, onClick:()=>setShowLineupDetail(v=>!v), children:showLineupDetail?"Hide Lineup ▴":"Active vs Bench ▾"
+              })
+            ]
+          }),
+          showLineupDetail&&s.jsxs("div", {
+            style:{background:"var(--surface-elev)",border:"1px solid var(--border)",borderRadius:"var(--radius-md)",padding:"0.7rem",display:"flex",flexDirection:"column",gap:"0.45rem",fontSize:"0.78rem"}, children:[
+              s.jsxs("strong", {children:[f.name, " — Daily Active Lineup vs Bench (", selectedWeek?.label, ")"]}),
+              s.jsx("div", {
+                className:"filter-row", children:B.userLineup.playerBreakdown.slice(0, 28).map(item=>s.jsxs("span", {
+                  className:`badge ${item.activeGames>0?"badge-green":"badge-neutral"} tabular`, title:item.benchedGames>0?`${item.benchedGames} scheduled games sat on bench (not counted)`:"All scheduled games active", children:[item.player.name, " (", item.role==="Hitter"?`${item.activeGames}G${item.benchedGames>0?` / ${item.benchedGames} BN`:""}`:`${item.activeGames} ${item.role==="SP"?"GS":"App"}`, ")"]
+                }, item.player.id))
+              })
+            ]
+          }),
+          s.jsx("div", {
             className:`category-board ${isMobile?"m-cat-3":""}`, children:B.rows.map(z=>s.jsxs("div", {
               className:`cat-tile ${z.winner==="user"?"win":z.winner==="opp"?"loss":""} ${z.isClose?"swing":""}`, children:[s.jsxs("div", {
                 className:"cat-tile-top", children:[s.jsx("span", {children:z.category.key}), z.isClose?s.jsx("span", {className:"text-amber",children:isMobile?"SWG":"SWING"}):s.jsx("span", {
@@ -2096,7 +2403,7 @@ function Jv() {
                 }),
                 s.jsx("span", {className:"cat-opp-val",children:ya(z.oppVal,z.category)})]
               }),
-              !isMobile&&s.jsxs("div", {className:"kpi-sub tabular",children:["Margin: ",z.marginText]})]
+              !isMobile&&s.jsxs("div", {className:"kpi-sub tabular",children:["Proj margin: ",z.marginText]})]
             }, z.category.key))
           }), J.length>0&&s.jsxs("div", {
             className:"banner banner-warn", children:[s.jsxs("span", {
@@ -2282,9 +2589,10 @@ Rival Team,Aaron Judge,OF,1,0
 Rival Team,Tarik Skubal,SP,4,0`;
 function Pv() {
   const {
-    mlbPlayers:o, playersById:y, league:f, userTeam:r, enabledCategories:S, playerEvals:T, teamProfiles:B, addTeam:A, renameTeam:_, setUserTeamId:g, deleteTeam:d, assignPlayerToTeam:h, bulkImportPlayers:p, getPlayerNote:w, setInspectedPlayer:H
+    mlbPlayers:o, playersById:y, league:f, userTeam:r, enabledCategories:S, playerEvals:T, teamProfiles:B, addTeam:A, renameTeam:_, setUserTeamId:g, deleteTeam:d, assignPlayerToTeam:h, bulkImportPlayers:p, getPlayerNote:w, setInspectedPlayer:H, setArchiveModalOpen, rosterSubDefault, setRosterSubDefault
   }
-  =zl(), isMobile=useIsMobile(), [mView, setMView]=L.useState("cards"), [mTeamEdit, setMTeamEdit]=L.useState(!1), [U, j]=L.useState("manage"), [O, J]=L.useState(r.id), [$, k]=L.useState("all"), [rosterCopied, setRosterCopied]=L.useState(!1), [rosterSort, toggleRosterSort]=useTableSort("val", "desc"), [ue, G]=L.useState(""), [z, X]=L.useState(""), [ee, he]=L.useState(""), [be, xe]=L.useState(""), [Be, oe]=L.useState(r.id), [ge, V]=L.useState(!1), [te, ie]=L.useState([]), [ye, Se]=L.useState(r.id), [tt, Q]=L.useState(!1), [re, v]=L.useState(null), [Z, ce]=L.useState(null), [ae, Ee]=L.useState([]), [P, je]=L.useState(""), I=L.useMemo(()=>f.teams.find(R=>R.id===O)??r, [f.teams, O, r]);
+  =zl(), isMobile=useIsMobile(), [mView, setMView]=L.useState("cards"), [mTeamEdit, setMTeamEdit]=L.useState(!1), [U, j]=L.useState(rosterSubDefault||"manage"), [O, J]=L.useState(r.id), [$, k]=L.useState("all"), [rosterCopied, setRosterCopied]=L.useState(!1), [rosterSort, toggleRosterSort]=useTableSort("val", "desc"), [ue, G]=L.useState(""), [z, X]=L.useState(""), [ee, he]=L.useState(""), [be, xe]=L.useState(""), [Be, oe]=L.useState(r.id), [ge, V]=L.useState(!1), [te, ie]=L.useState([]), [ye, Se]=L.useState(r.id), [tt, Q]=L.useState(!1), [re, v]=L.useState(null), [Z, ce]=L.useState(null), [ae, Ee]=L.useState([]), [P, je]=L.useState(""), I=L.useMemo(()=>f.teams.find(R=>R.id===O)??r, [f.teams, O, r]);
+  L.useEffect(()=>{if(rosterSubDefault&&rosterSubDefault!==U){j(rosterSubDefault);setRosterSubDefault("manage")}}, [rosterSubDefault]);
   L.useEffect(()=>{X(I.name)}, [I.id, I.name]), L.useEffect(()=> {
     if(U!=="screenshot")return;
     const R=pe=> {
@@ -2363,14 +2671,20 @@ function Pv() {
           })]
         }),
         s.jsxs("div", {
-          className:"subtabs", role:"tablist", children:[s.jsx("button", {
-            type:"button", role:"tab", "aria-selected":U==="manage", className:`subtab ${U==="manage"?"active":""}`, onClick:()=>j("manage"), children:"Manage & Shift"
-          }),
+          className:"filter-row", children:[
           s.jsxs("button", {
-            type:"button", role:"tab", "aria-selected":U==="csv", className:`subtab ${U==="csv"?"active":""}`, onClick:()=>j("csv"), children:[s.jsx(Qh, {size:14}), " CSV / Paste Import"]
+            type:"button", className:"btn btn-secondary btn-sm", onClick:()=>setArchiveModalOpen(!0), children:[s.jsx(fv, {size:14}), " Archive ", f.season, " / New Season"]
           }),
-          s.jsxs("button", {
-            type:"button", role:"tab", "aria-selected":U==="screenshot", className:`subtab ${U==="screenshot"?"active":""}`, onClick:()=>j("screenshot"), children:[s.jsx(Wr, {size:14}), " Screenshot OCR"]
+          s.jsxs("div", {
+            className:"subtabs", role:"tablist", children:[s.jsx("button", {
+              type:"button", role:"tab", "aria-selected":U==="manage", className:`subtab ${U==="manage"?"active":""}`, onClick:()=>j("manage"), children:"Manage & Shift"
+            }),
+            s.jsxs("button", {
+              type:"button", role:"tab", "aria-selected":U==="csv", className:`subtab ${U==="csv"?"active":""}`, onClick:()=>j("csv"), children:[s.jsx(Qh, {size:14}), " CSV / Paste Import"]
+            }),
+            s.jsxs("button", {
+              type:"button", role:"tab", "aria-selected":U==="screenshot", className:`subtab ${U==="screenshot"?"active":""}`, onClick:()=>j("screenshot"), children:[s.jsx(Wr, {size:14}), " Screenshot OCR"]
+            })]
           })]
         })]
       })
@@ -3926,13 +4240,23 @@ const n1=["ALL",
 "Injury Watch"];
 function i1() {
   const {
-    league:o, playersById:y, deletePlayerNote:f, addLeagueNote:r, deleteLeagueNote:S, toggleWatchlist:T, setInspectedPlayer:B
+    league:o, playersById:y, deletePlayerNote:f, clearAllPlayerNotes, addLeagueNote:r, deleteLeagueNote:S, clearAllLeagueNotes, toggleWatchlist:T, clearAllWatchlist, clearAllNotesAndWatchlist, setInspectedPlayer:B
   }
   =zl(), isMobile=useIsMobile(), [mNotesTab, setMNotesTab]=L.useState("players"), [A, _]=L.useState("ALL"), [g, d]=L.useState(""), [h, p]=L.useState(""), w=L.useMemo(()=>Object.values(o.playerNotes).filter(j=>A==="ALL"||j.tags.includes(A)).sort((j, O)=>O.updatedAt.localeCompare(j.updatedAt)), [o.playerNotes, A]), H=L.useMemo(()=>o.watchlist.map(j=>y.get(j)).filter(j=>!!j), [o.watchlist, y]), U=j=> {
     j.preventDefault(), !(!g.trim()&&!h.trim())&&(r(g, h), d(""), p(""))
   };
+  const totalNotesCount=Object.keys(o.playerNotes||{}).length;
+  const hasAnything=totalNotesCount>0||H.length>0||(o.leagueNotes?.length||0)>0;
   return s.jsxs("div", {
     style:{display:"flex",flexDirection:"column",gap:"1.1rem"}, children:[
+    hasAnything&&s.jsxs("div", {
+      style:{display:"flex",alignItems:"center",justifyContent:"space-between",gap:"0.5rem",flexWrap:"wrap"}, children:[
+        s.jsxs("span", {className:"kpi-sub",children:[totalNotesCount," player notes • ",H.length," watchlisted • ",o.leagueNotes.length," strategy notes"]}),
+        s.jsxs("button", {
+          type:"button", className:"btn btn-danger btn-sm", onClick:()=>{if(window.confirm("Clear ALL player notes, strategy notes, and your entire Watchlist?"))clearAllNotesAndWatchlist()}, children:[s.jsx(Hi, {size:14}), " Clear All Notes & Watchlist"]
+        })
+      ]
+    }),
     isMobile&&s.jsxs("div", {
       className:"m-seg-3", role:"tablist", children:[
         s.jsxs("button", {type:"button",className:`subtab ${mNotesTab==="players"?"active":""}`,onClick:()=>setMNotesTab("players"),children:["Notes (",w.length,")"]}),
@@ -3942,15 +4266,17 @@ function i1() {
     }),
     s.jsxs("div", {
       className:"split-grid", children:[(!isMobile||mNotesTab==="players")&&s.jsxs("section", {
-        className:"card", children:[s.jsx("div", {
-          className:"card-header", children:s.jsxs("div", {
+        className:"card", children:[s.jsxs("div", {
+          className:"card-header", children:[s.jsxs("div", {
             children:[s.jsxs("h1", {
               className:"card-title", children:[s.jsx(pu, {size:18,className:"text-purple"}), "MLB Player Scouting Notes"]
             }),
             s.jsx("p", {
               className:"card-subtitle", children:"Tap any player anywhere in the app to attach notes & tags — synced across Mac & phone via Google Drive."
             })]
-          })
+          }), totalNotesCount>0&&s.jsxs("button", {
+            type:"button", className:"btn btn-danger btn-sm", onClick:()=>{if(window.confirm(`Clear all ${totalNotesCount} player notes?`))clearAllPlayerNotes()}, children:[s.jsx(Hi, {size:14}), " Clear All"]
+          })]
         }),
         s.jsx("div", {
           className:"filter-row", children:n1.map(j=>s.jsx("button", {
@@ -3984,8 +4310,12 @@ function i1() {
       }),
       (!isMobile||mNotesTab!=="players")&&s.jsxs("div", {
         style:{display:"flex",flexDirection:"column",gap:"1rem"}, children:[(!isMobile||mNotesTab==="watch")&&s.jsxs("section", {
-          className:"card", children:[s.jsxs("h2", {
-            className:"card-title", children:[s.jsx(yu, {size:18,className:"text-amber"}), "Watchlist (", H.length, ")"]
+          className:"card", children:[s.jsxs("div", {
+            className:"card-header", children:[s.jsxs("h2", {
+              className:"card-title", children:[s.jsx(yu, {size:18,className:"text-amber"}), "Watchlist (", H.length, ")"]
+            }), H.length>0&&s.jsxs("button", {
+              type:"button", className:"btn btn-danger btn-sm", onClick:()=>{if(window.confirm(`Remove all ${H.length} players from Watchlist?`))clearAllWatchlist()}, children:[s.jsx(Hi, {size:14}), " Clear All"]
+            })]
           }), H.length===0?s.jsx("p", {
             className:"card-subtitle", children:"Star MLB players in Free Agents or Player Details to track them here."
           }):s.jsx("div", {
@@ -4003,7 +4333,11 @@ function i1() {
           })]
         }),
         (!isMobile||mNotesTab==="strat")&&s.jsxs("section", {
-          className:"card", children:[s.jsx("h2", {className:"card-title",children:"League Strategy Notebook"}),
+          className:"card", children:[s.jsxs("div", {
+            className:"card-header", children:[s.jsx("h2", {className:"card-title",children:"League Strategy Notebook"}), o.leagueNotes.length>0&&s.jsxs("button", {
+              type:"button", className:"btn btn-danger btn-sm", onClick:()=>{if(window.confirm(`Clear all ${o.leagueNotes.length} strategy notes?`))clearAllLeagueNotes()}, children:[s.jsx(Hi, {size:14}), " Clear All"]
+            })]
+          }),
           s.jsxs("form", {
             onSubmit:U, style:{display:"flex",flexDirection:"column",gap:"0.55rem"}, children:[s.jsx("input", {
               type:"text", className:"input", placeholder:"Note title (e.g., Keeper Deadline, Trade Targets)…", value:g, onChange:j=>d(j.target.value)
@@ -5368,7 +5702,8 @@ function u1() {
       children:s.jsx(s1, {})
     }),
     s.jsx(Xv, {}),
-    s.jsx(Kv, {})]
+    s.jsx(Kv, {}),
+    s.jsx(SeasonArchiveModal, {})]
   })
 }
 vp.createRoot(document.getElementById("root")).render(s.jsx(op.StrictMode, {

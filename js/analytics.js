@@ -1,5 +1,5 @@
 /**
- * RosterIQ Advanced Analytics, Stat Grading, Scouting & Expert Feeds (v2.6.0)
+ * RosterIQ Advanced Analytics, Stat Grading, Scouting & Expert Feeds (v2.7.0)
  * ---------------------------------------------------------------------------
  * - 5-tier color grading scale (Elite / Good / Avg / Below / Poor) for ALL metrics
  * - Advanced metrics: wOBA, xwOBA, Hard-Hit%, Barrel%, Contact%, K%, BB%, wRC+, ISO,
@@ -391,13 +391,66 @@ const DEEP_INTEL_CACHE = new Map();
 const DEEP_INTEL_TTL_MS = 15 * 60 * 1000; // Refresh live news & MLB intel every 15 min
 const MAX_NEWS_AGE_MS = 60 * 24 * 60 * 60 * 1000; // Never show articles older than 60 days (2 months)
 
+const MLB_TEAM_NICKNAMES = {
+  ARI: "Diamondbacks", AZ: "Diamondbacks", ATL: "Braves", BAL: "Orioles", BOS: "Red Sox",
+  CHC: "Cubs", CWS: "White Sox", CHW: "White Sox", CIN: "Reds", CLE: "Guardians",
+  COL: "Rockies", DET: "Tigers", HOU: "Astros", KC: "Royals", KCR: "Royals",
+  LAA: "Angels", LAD: "Dodgers", MIA: "Marlins", MIL: "Brewers", MIN: "Twins",
+  NYM: "Mets", NYY: "Yankees", OAK: "Athletics", ATH: "Athletics", PHI: "Phillies",
+  PIT: "Pirates", SD: "Padres", SDP: "Padres", SEA: "Mariners", SF: "Giants", SFG: "Giants",
+  STL: "Cardinals", TB: "Rays", TBR: "Rays", TEX: "Rangers", TOR: "Blue Jays",
+  WSH: "Nationals", WAS: "Nationals"
+};
+
+const BASEBALL_KEYWORDS_RE = /\b(mlb|baseball|fantasy|fangraphs|rotoballer|rotoworld|statcast|pitcher\s*list|mlbtraderumors|spring\s*training|inning|innings|homer|home\s*run|lineup|roster|trade|free\s*agent|arbitration|contract|prospect|minor\s*league|triple-a|double-a|bullpen|rotation|closer|shortstop|outfield|infield|catcher|dh|il|injured\s*list|sox|yankees|mets|dodgers|cubs|braves|phillies|astros|tigers|reds|padres|mariners|orioles|guardians|royals|twins|brewers|cardinals|giants|rangers|blue\s*jays|nationals|rays|marlins|rockies|angels|pirates|diamondbacks|athletics)\b/i;
+
+function stripAccents(str) {
+  return String(str || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
+}
+
 function parseRssTimestamp(raw) {
   if (!raw) return 0;
   const s = String(raw).trim();
-  // Safari-safe parsing for "YYYY-MM-DD HH:MM:SS" from rss2json
   const normalized = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(s) ? s.replace(" ", "T") + "Z" : s;
   const ts = Date.parse(normalized);
   return Number.isFinite(ts) ? ts : 0;
+}
+
+async function fetchGoogleNewsItems(queryStr) {
+  const rawRss = `https://news.google.com/rss/search?q=${encodeURIComponent(queryStr)}&hl=en-US&gl=US&ceid=US:en`;
+  // 1) Primary: rss2json
+  try {
+    const r = await fetch(`https://api.rss2json.com/v1/api.json?rss_url=${encodeURIComponent(rawRss)}`);
+    if (r.ok) {
+      const data = await r.json().catch(() => null);
+      if (data?.status === "ok" && Array.isArray(data.items) && data.items.length > 0) {
+        return data.items.map((item) => ({
+          rawTitle: String(item.title || ""),
+          author: String(item.author || ""),
+          url: item.link,
+          pubDate: item.pubDate
+        }));
+      }
+    }
+  } catch {}
+  // 2) Fallback: allorigins XML (bypasses rss2json rate limits on fast browsing)
+  try {
+    const r2 = await fetch(`https://api.allorigins.win/raw?url=${encodeURIComponent(rawRss)}`);
+    if (r2.ok && typeof DOMParser !== "undefined") {
+      const xmlText = await r2.text();
+      const doc = new DOMParser().parseFromString(xmlText, "text/xml");
+      const nodes = Array.from(doc.querySelectorAll("item"));
+      if (nodes.length > 0) {
+        return nodes.map((n) => ({
+          rawTitle: n.querySelector("title")?.textContent || "",
+          author: n.querySelector("source")?.textContent || "",
+          url: n.querySelector("link")?.textContent || "",
+          pubDate: n.querySelector("pubDate")?.textContent || ""
+        }));
+      }
+    }
+  } catch {}
+  return [];
 }
 
 /**
@@ -492,34 +545,77 @@ export async function fetchPlayerDeepIntel(player, season) {
     }
   }
 
-  // 2. Live Expert News & Recommendations Feed via RSS2JSON (strictly <= 60 days old, newest-first)
-  const qNews = encodeURIComponent(`"${player.name}" (MLB OR fantasy OR FanGraphs OR Rotoworld OR Statcast) when:60d`);
-  const rssUrl = encodeURIComponent(`https://news.google.com/rss/search?q=${qNews}&hl=en-US&gl=US&ceid=US:en`);
+  // 2. Live Expert News & Recommendations Feed (team-disambiguated, fallback proxy, strictly <= 60 days, newest-first)
+  const cleanName = stripAccents(player.name);
+  const teamNick = MLB_TEAM_NICKNAMES[String(player.proTeam || "").toUpperCase()] || "";
   const cutoffMs = Date.now() - MAX_NEWS_AGE_MS;
-  tasks.push(
-    fetch(`https://api.rss2json.com/v1/api.json?rss_url=${rssUrl}`)
-      .then((r) => (r.ok ? r.json() : null))
-      .then((data) => {
-        if (data?.status === "ok" && Array.isArray(data.items)) {
-          news = data.items
-            .map((item) => {
-              const pubTs = parseRssTimestamp(item.pubDate);
-              const titleParts = String(item.title || "").split(" - ");
-              const source = titleParts.length > 1 ? titleParts.pop().trim() : (item.author || "MLB News");
-              return {
-                title: titleParts.join(" - ").trim() || item.title,
-                source,
-                url: item.link,
-                pubTs,
-                pubDate: pubTs ? new Date(pubTs).toLocaleDateString() : ""
-              };
-            })
-            .filter((item) => item.pubTs > 0 && item.pubTs >= cutoffMs)
-            .sort((a, b) => b.pubTs - a.pubTs)
-            .slice(0, 6);
-        }
+  const cutoffIso = new Date(cutoffMs).toISOString().slice(0, 10);
+  const todayIso = new Date().toISOString().slice(0, 10);
+
+  const normalizeNewsItems = (rawList) => {
+    const teamRe = teamNick ? new RegExp(teamNick.replace(/\s+/g, "\\s+"), "i") : null;
+    const nameTokens = cleanName.toLowerCase().split(/\s+/).filter((t) => t.length >= 2);
+    const lastName = nameTokens[nameTokens.length - 1] || "";
+    return rawList
+      .map((item) => {
+        const pubTs = parseRssTimestamp(item.pubDate);
+        const titleParts = String(item.rawTitle || "").split(" - ");
+        const source = titleParts.length > 1 ? titleParts.pop().trim() : (item.author || "MLB News");
+        const title = titleParts.join(" - ").trim() || item.rawTitle;
+        return { title, source, url: item.url, pubTs, pubDate: pubTs ? new Date(pubTs).toLocaleDateString() : "" };
       })
-      .catch(() => {})
+      .filter((item) => {
+        if (!(item.pubTs > 0 && item.pubTs >= cutoffMs)) return false;
+        const hay = stripAccents(`${item.title} ${item.source}`);
+        if (lastName && !hay.toLowerCase().includes(lastName)) return false;
+        // Disambiguate common names (e.g., Miguel Vargas White Sox vs non-baseball homonyms)
+        return BASEBALL_KEYWORDS_RE.test(hay) || (teamRe ? teamRe.test(hay) : false);
+      });
+  };
+
+  tasks.push(
+    (async () => {
+      const teamClause = teamNick ? `"${teamNick}" OR ` : "";
+      const primaryQuery = `"${cleanName}" (${teamClause}MLB OR baseball OR fantasy OR FanGraphs OR RotoBaller) when:60d`;
+      let collected = normalizeNewsItems(await fetchGoogleNewsItems(primaryQuery));
+      if (collected.length < 2) {
+        const broadQuery = `"${cleanName}" (${teamClause}baseball OR MLB OR MiLB OR prospect) when:60d`;
+        const extra = normalizeNewsItems(await fetchGoogleNewsItems(broadQuery));
+        collected = [...collected, ...extra];
+      }
+      // Also merge exact-playerId MLB Transactions from last 60 days (immune to homonyms & RSS rate limits)
+      if (!isMiLbOnly) {
+        try {
+          const txRes = await fetch(`${MLB_API}/transactions?playerId=${player.id}&startDate=${cutoffIso}&endDate=${todayIso}`);
+          if (txRes.ok) {
+            const txJson = await txRes.json().catch(() => null);
+            for (const tx of txJson?.transactions ?? []) {
+              const dtStr = String(tx.date || tx.effectiveDate || "").slice(0, 10);
+              const pubTs = dtStr ? Date.parse(`${dtStr}T12:00:00Z`) : 0;
+              if (pubTs >= cutoffMs && tx.description) {
+                collected.push({
+                  title: String(tx.description).trim(),
+                  source: "MLB Official Wire",
+                  url: `https://www.mlb.com/player/${player.id}`,
+                  pubTs,
+                  pubDate: new Date(pubTs).toLocaleDateString()
+                });
+              }
+            }
+          }
+        } catch {}
+      }
+      const seen = new Set();
+      news = collected
+        .sort((a, b) => b.pubTs - a.pubTs)
+        .filter((item) => {
+          const key = stripAccents(item.title).toLowerCase().slice(0, 64);
+          if (seen.has(key)) return false;
+          seen.add(key);
+          return true;
+        })
+        .slice(0, 6);
+    })()
   );
 
   await Promise.all(tasks);

@@ -1,5 +1,5 @@
 /**
- * RosterIQ Core Engine (v2.6.0 • 2026-12-25)
+ * RosterIQ Core Engine (v2.7.0 • 2026-12-26)
  * ---------------------------------------------------------------------------
  * - Multi-source live MLB Stats API loader (current + prior season + fielding + sabermetrics)
  * - 2027 Multi-Year Projections & Top 56 MLB Prospects Pool
@@ -11,10 +11,10 @@
 import {
   computePlayerGrades,
   getProspectScoutReport
-} from "./analytics.js?v=2.6.0";
+} from "./analytics.js?v=2.7.0";
 
-const APP_VERSION = "2.6.0";
-const APP_BUILD_DATE = "2026-12-25";
+const APP_VERSION = "2.7.0";
+const APP_BUILD_DATE = "2026-12-26";
 
 const _n="https://statsapi.mlb.com/api/v1",
 eo=[{
@@ -1082,6 +1082,410 @@ function Cp(o, y, f, r, S) {
     userWins:_, oppWins:g, ties:d, rows:h, swingCategories:p, usingRangeStats:T
   }
 }
+
+// ============================================================================
+// Predictive 25-Week Fantasy Schedule & Daily Active Lineup Matchup Engine
+// ============================================================================
+function addDaysIso(isoDate, deltaDays) {
+  const dt = new Date(`${isoDate}T12:00:00Z`);
+  dt.setUTCDate(dt.getUTCDate() + deltaDays);
+  return dt.toISOString().slice(0, 10);
+}
+
+function enumerateIsoDates(startDate, endDate) {
+  const out = [];
+  if (!startDate || !endDate || startDate > endDate) return out;
+  let cur = startDate;
+  for (let i = 0; i < 21 && cur <= endDate; i++) {
+    out.push(cur);
+    cur = addDaysIso(cur, 1);
+  }
+  return out;
+}
+
+/**
+ * Generate 22 Regular Season + 3 Fantasy Playoff weeks (25 total, Mon-Sun)
+ * finishing on or before Sept 22 so fantasy playoffs NEVER enter MLB's October postseason.
+ */
+function generateFantasySchedule(seasonYear, overrides = {}) {
+  const yr = Number(seasonYear) || (new Date().getFullYear() + 1);
+  // Last Sunday on or before September 22 (keeps all 25 weeks strictly inside MLB regular season)
+  const anchor = new Date(Date.UTC(yr, 8, 22, 12, 0, 0));
+  const dow = anchor.getUTCDay(); // 0 = Sun
+  anchor.setUTCDate(anchor.getUTCDate() - dow);
+  const week25End = anchor.toISOString().slice(0, 10);
+  const week1Start = addDaysIso(week25End, -(25 * 7 - 1)); // Monday of Week 1
+
+  const weeks = [];
+  for (let i = 1; i <= 25; i++) {
+    const defStart = addDaysIso(week1Start, (i - 1) * 7);
+    const defEnd = addDaysIso(defStart, 6);
+    const ov = overrides?.[String(i)] || overrides?.[i];
+    const startDate = ov?.startDate || defStart;
+    const endDate = ov?.endDate || defEnd;
+    const isPlayoffs = i > 22;
+    const playoffRound = i === 23 ? "Quarterfinals" : i === 24 ? "Semifinals" : i === 25 ? "Championship" : null;
+    const tag = i === 1 ? "Opening Week" : i === 16 ? "All-Star Week" : playoffRound;
+    const label = isPlayoffs
+      ? `Playoffs Wk ${i - 22} (${playoffRound})`
+      : `Week ${i}${tag ? ` • ${tag}` : ""}`;
+    weeks.push({
+      weekNum: i,
+      season: yr,
+      label,
+      shortLabel: isPlayoffs ? `PO W${i - 22}` : `Wk ${i}`,
+      isPlayoffs,
+      playoffRound,
+      defaultStart: defStart,
+      defaultEnd: defEnd,
+      startDate,
+      endDate,
+      isCustomDates: !!(ov && (ov.startDate !== defStart || ov.endDate !== defEnd))
+    });
+  }
+  return weeks;
+}
+
+/**
+ * Determine which MLB season the predictive matchup tracker should target
+ * and return ONLY upcoming/current weeks (never past completed weeks).
+ */
+function getUpcomingFantasySchedule(leagueSeason, allOverrides = {}, refDate = new Date()) {
+  const todayIso = refDate.toISOString().slice(0, 10);
+  const nowYr = refDate.getUTCFullYear();
+  let targetSeason = Math.max(Number(leagueSeason) || nowYr, nowYr);
+  let full = generateFantasySchedule(targetSeason, allOverrides?.[String(targetSeason)] || {});
+  // If we're in the offseason (past Playoff Week 3 end date), roll automatically to upcoming MLB season
+  if (full[full.length - 1].endDate < todayIso) {
+    targetSeason += 1;
+    full = generateFantasySchedule(targetSeason, allOverrides?.[String(targetSeason)] || {});
+  }
+  const upcoming = full.filter((w) => w.endDate >= todayIso);
+  const isOffseason = full[0].startDate > todayIso;
+  return { season: targetSeason, isOffseason, allWeeks: full, upcomingWeeks: upcoming.length > 0 ? upcoming : full };
+}
+
+const MLB_SCHEDULE_CACHE = new Map();
+const MLB_TEAM_ID_TO_ABBR = {
+  108: "LAA", 109: "AZ", 110: "BAL", 111: "BOS", 112: "CHC", 113: "CIN", 114: "CLE", 115: "COL",
+  116: "DET", 117: "HOU", 118: "KC", 119: "LAD", 120: "WSH", 121: "NYM", 133: "ATH", 134: "PIT",
+  135: "SD", 136: "SEA", 137: "SF", 138: "STL", 139: "TB", 140: "TEX", 141: "TOR", 142: "MIN",
+  143: "PHI", 144: "ATL", 145: "CWS", 146: "MIA", 147: "NYY", 158: "MIL"
+};
+
+async function fetchUpcomingMlbSchedule(startDate, endDate) {
+  const key = `${startDate}_${endDate}`;
+  if (MLB_SCHEDULE_CACHE.has(key)) return MLB_SCHEDULE_CACHE.get(key);
+  const dates = enumerateIsoDates(startDate, endDate);
+  const gamesByDate = new Map();
+  dates.forEach((d) => gamesByDate.set(d, new Map()));
+  let totalGames = 0;
+  let isLiveSchedule = !1;
+  try {
+    const res = await fetch(`${_n}/schedule?sportId=1&startDate=${startDate}&endDate=${endDate}&gameType=R&hydrate=team`);
+    if (res.ok) {
+      const json = await res.json();
+      for (const dayObj of json?.dates ?? []) {
+        const dt = String(dayObj.date || "").slice(0, 10);
+        if (!gamesByDate.has(dt)) gamesByDate.set(dt, new Map());
+        const mapForDay = gamesByDate.get(dt);
+        for (const g of dayObj.games ?? []) {
+          if (g.gameType && g.gameType !== "R") continue;
+          const away = g.teams?.away?.team;
+          const home = g.teams?.home?.team;
+          const aAbbr = away?.abbreviation || MLB_TEAM_ID_TO_ABBR[away?.id];
+          const hAbbr = home?.abbreviation || MLB_TEAM_ID_TO_ABBR[home?.id];
+          if (aAbbr) mapForDay.set(aAbbr, (mapForDay.get(aAbbr) || 0) + 1);
+          if (hAbbr) mapForDay.set(hAbbr, (mapForDay.get(hAbbr) || 0) + 1);
+          totalGames += 1;
+        }
+      }
+      if (totalGames > 0) isLiveSchedule = !0;
+    }
+  } catch {}
+  const out = { startDate, endDate, dates, gamesByDate, totalGames, isLiveSchedule };
+  MLB_SCHEDULE_CACHE.set(key, out);
+  return out;
+}
+
+const DAILY_HITTER_SLOTS = ["C", "SS", "2B", "3B", "1B", "OF", "OF", "OF", "Util", "Util"];
+const IL_SLOTS = new Set(["IL", "IL10", "IL15", "IL60", "NA", "DTD-IL"]);
+
+function teamGamesOnDate(abbr, dt, scheduleData) {
+  if (!abbr || abbr === "FA" || abbr === "MLB") return 0;
+  const normAbbr = abbr === "ARI" ? "AZ" : abbr === "OAK" ? "ATH" : abbr === "CHW" ? "CWS" : abbr === "WAS" ? "WSH" : abbr;
+  if (scheduleData?.isLiveSchedule) {
+    const dayMap = scheduleData.gamesByDate?.get(dt);
+    return dayMap?.get(normAbbr) || dayMap?.get(abbr) || 0;
+  }
+  // Realistic fallback schedule when far-future MLB calendar isn't published yet (~6 games/7 days, Mon/Thu off-days)
+  const dayOfWeek = new Date(`${dt}T12:00:00Z`).getUTCDay(); // 0=Sun,1=Mon..6=Sat
+  const teamHash = normAbbr.split("").reduce((acc, ch) => acc + ch.charCodeAt(0), 0);
+  if (dayOfWeek === 1 && teamHash % 2 === 0) return 0;
+  if (dayOfWeek === 4 && teamHash % 2 === 1) return 0;
+  return 1;
+}
+
+function projectTeamWeeklyLineup(team, playersById, playerEvals, scheduleData) {
+  const dates = scheduleData?.dates?.length ? scheduleData.dates : enumerateIsoDates("2027-04-05", "2027-04-11");
+  const numDays = Math.max(1, dates.length);
+  const rosterItems = (team?.roster || [])
+    .map((entry) => ({ entry, player: playersById.get(entry.playerId) }))
+    .filter((x) => !!x.player && !IL_SLOTS.has(String(x.entry.slot || "").toUpperCase()));
+
+  const hitters = rosterItems
+    .filter(({ player: p }) => p.isHitter && !(p.isPitcher && !p.isHitter))
+    .sort((a, b) => (playerEvals.get(b.player.id)?.compositeScore ?? 40) - (playerEvals.get(a.player.id)?.compositeScore ?? 40));
+  const pitchers = rosterItems
+    .filter(({ player: p }) => p.isPitcher)
+    .sort((a, b) => (playerEvals.get(b.player.id)?.compositeScore ?? 40) - (playerEvals.get(a.player.id)?.compositeScore ?? 40));
+
+  const hitterUsage = new Map();
+  hitters.forEach(({ player: p }) => hitterUsage.set(p.id, { player: p, activeGames: 0, benchedGames: 0, role: "Hitter" }));
+  let activeBatterGames = 0;
+  let benchedBatterGames = 0;
+
+  // Simulate each day: fill active starting slots first; excess hitters sit on bench (0 credit!)
+  for (const dt of dates) {
+    const avail = [];
+    for (const { player: p } of hitters) {
+      const g = teamGamesOnDate(p.proTeam, dt, scheduleData);
+      if (g > 0) avail.push({ player: p, gamesToday: g });
+    }
+    const usedIds = new Set();
+    for (const slot of DAILY_HITTER_SLOTS) {
+      const pick = avail.find((cand) => !usedIds.has(cand.player.id) && (slot === "Util" || cand.player.positions.includes(slot)));
+      if (pick) {
+        usedIds.add(pick.player.id);
+        hitterUsage.get(pick.player.id).activeGames += pick.gamesToday;
+        activeBatterGames += pick.gamesToday;
+      }
+    }
+    for (const cand of avail) {
+      if (!usedIds.has(cand.player.id)) {
+        hitterUsage.get(cand.player.id).benchedGames += cand.gamesToday;
+        benchedBatterGames += cand.gamesToday;
+      }
+    }
+  }
+
+  // Aggregate hitter stats from ACTIVE games only
+  const totals = { R: 0, H: 0, HR: 0, RBI: 0, SB: 0, BB: 0, AVG: 0, OBP: 0, SLG: 0, OPS: 0, W: 0, QS: 0, SV: 0, HLD: 0, SVH: 0, K: 0, ERA: 0, WHIP: 0 };
+  let sumAb = 0, sumPa = 0, sumAvg = 0, sumObp = 0, sumSlg = 0;
+  for (const rec of hitterUsage.values()) {
+    if (rec.activeGames <= 0) continue;
+    const p = rec.player;
+    const st = p.proj2027?.stats || p.stats || {};
+    const vol = p.proj2027?.volume || p.volume || {};
+    const baseG = Math.max(40, vol.gp || Math.round((vol.pa || 450) / 4.1) || 140);
+    const scale = rec.activeGames / baseG;
+    const ab = (vol.ab || Math.round((vol.pa || 450) * 0.88)) * scale;
+    const pa = (vol.pa || 450) * scale;
+    sumAb += ab;
+    sumPa += pa;
+    sumAvg += (st.AVG || 0.245) * ab;
+    sumObp += (st.OBP || 0.315) * pa;
+    sumSlg += (st.SLG || 0.405) * ab;
+    for (const k of ["R", "H", "HR", "RBI", "SB", "BB"]) totals[k] += (st[k] || 0) * scale;
+  }
+  totals.AVG = sumAb > 0 ? sumAvg / sumAb : 0;
+  totals.OBP = sumPa > 0 ? sumObp / sumPa : 0;
+  totals.SLG = sumAb > 0 ? sumSlg / sumAb : 0;
+  totals.OPS = totals.OBP + totals.SLG;
+
+  // Simulate Pitcher daily rotation (SPs rotate in on start days; RPs fill active RP/P slots; excess sit on bench)
+  const spCap = Math.max(6, Math.round(numDays * 1.85)); // ~13 active SP starts in a 7-day week
+  const rpCap = Math.max(6, Math.round(numDays * 2.15)); // ~15 active RP appearances in a 7-day week
+  let remSp = spCap;
+  let remRp = rpCap;
+  let activeSpStarts = 0;
+  let activeRpApps = 0;
+  let benchedPitchers = 0;
+  let sumIp = 0, sumEr = 0, sumWh = 0;
+  const pitcherBreakdown = [];
+
+  for (const { player: p } of pitchers) {
+    const st = p.proj2027?.stats || p.stats || {};
+    const vol = p.proj2027?.volume || p.volume || {};
+    let teamG = 0;
+    for (const dt of dates) teamG += teamGamesOnDate(p.proTeam, dt, scheduleData);
+    const isSp = p.positions.includes("SP") && (vol.gs >= 3 || !p.positions.includes("RP"));
+    if (isSp) {
+      const baseGs = Math.max(10, vol.gs || Math.round((vol.ip || 140) / 5.5) || 26);
+      const expectedStarts = (teamG / 5) * Math.min(1, baseGs / 26);
+      const activeStarts = Math.min(expectedStarts, remSp);
+      remSp = Math.max(0, remSp - activeStarts);
+      if (activeStarts > 0.05) {
+        activeSpStarts += activeStarts;
+        const scale = activeStarts / baseGs;
+        const ip = (vol.ip || baseGs * 5.4) * scale;
+        sumIp += ip;
+        sumEr += ((st.ERA || 4.0) * ip) / 9;
+        sumWh += (st.WHIP || 1.24) * ip;
+        for (const k of ["W", "QS", "SV", "HLD", "SVH", "K"]) totals[k] += (st[k] || 0) * scale;
+        pitcherBreakdown.push({ player: p, activeGames: Number(activeStarts.toFixed(1)), benchedGames: 0, role: "SP" });
+      } else {
+        benchedPitchers += 1;
+        pitcherBreakdown.push({ player: p, activeGames: 0, benchedGames: Number(expectedStarts.toFixed(1)), role: "SP" });
+      }
+    } else {
+      const baseGp = Math.max(20, vol.gp || Math.round(vol.ip || 55) || 60);
+      const expectedApps = teamG * 0.43;
+      const activeApps = Math.min(expectedApps, remRp);
+      remRp = Math.max(0, remRp - activeApps);
+      if (activeApps > 0.05) {
+        activeRpApps += activeApps;
+        const scale = activeApps / baseGp;
+        const ip = (vol.ip || baseGp * 1.0) * scale;
+        sumIp += ip;
+        sumEr += ((st.ERA || 3.6) * ip) / 9;
+        sumWh += (st.WHIP || 1.18) * ip;
+        for (const k of ["W", "QS", "SV", "HLD", "SVH", "K"]) totals[k] += (st[k] || 0) * scale;
+        pitcherBreakdown.push({ player: p, activeGames: Number(activeApps.toFixed(1)), benchedGames: 0, role: "RP" });
+      } else {
+        benchedPitchers += 1;
+        pitcherBreakdown.push({ player: p, activeGames: 0, benchedGames: Number(expectedApps.toFixed(1)), role: "RP" });
+      }
+    }
+  }
+  totals.ERA = sumIp > 0 ? (sumEr * 9) / sumIp : 0;
+  totals.WHIP = sumIp > 0 ? sumWh / sumIp : 0;
+
+  return {
+    totals,
+    activeBatterGames,
+    benchedBatterGames,
+    activeSpStarts: Number(activeSpStarts.toFixed(1)),
+    activeRpApps: Number(activeRpApps.toFixed(1)),
+    benchedPitchers,
+    projectedIp: Number(sumIp.toFixed(1)),
+    playerBreakdown: [...Array.from(hitterUsage.values()), ...pitcherBreakdown]
+  };
+}
+
+function predictWeeklyMatchup(userTeam, oppTeam, playersById, enabledCats, playerEvals, scheduleData, weekInfo) {
+  const userLineup = projectTeamWeeklyLineup(userTeam, playersById, playerEvals, scheduleData);
+  const oppLineup = projectTeamWeeklyLineup(oppTeam, playersById, playerEvals, scheduleData);
+  let userWins = 0, oppWins = 0, ties = 0;
+  const rows = [];
+  for (const cat of enabledCats) {
+    const uVal = userLineup.totals[cat.key] ?? 0;
+    const oVal = oppLineup.totals[cat.key] ?? 0;
+    let winner = "tie";
+    if (Math.abs(uVal - oVal) < (cat.isRate ? 0.002 : 0.35)) {
+      ties += 1;
+    } else if (cat.isRate && (uVal === 0 || oVal === 0)) {
+      if (uVal > 0 && oVal === 0) { winner = "user"; userWins += 1; }
+      else if (oVal > 0 && uVal === 0) { winner = "opp"; oppWins += 1; }
+      else ties += 1;
+    } else {
+      const uBetter = cat.higherIsBetter ? uVal > oVal : uVal < oVal;
+      winner = uBetter ? "user" : "opp";
+      uBetter ? (userWins += 1) : (oppWins += 1);
+    }
+    const diff = uVal - oVal;
+    const absDiff = Math.abs(diff);
+    const isClose = cat.isRate
+      ? absDiff <= (cat.key === "ERA" ? 0.32 : cat.key === "WHIP" ? 0.07 : 0.015)
+      : absDiff <= (cat.key === "HR" || cat.key === "SB" || cat.key === "W" || cat.key === "SV" || cat.key === "QS" ? 1.8 : 6.5);
+    const sign = diff > 0 ? "+" : diff < 0 ? "-" : "";
+    const marginText = absDiff < (cat.isRate ? 0.002 : 0.35)
+      ? "TIE"
+      : `${sign}${cat.decimals !== void 0 ? absDiff.toFixed(cat.decimals) : absDiff.toFixed(1).replace(/\.0$/, "")}`;
+    rows.push({ category: cat, userVal: uVal, oppVal: oVal, winner, isClose, marginText });
+  }
+  return {
+    userWins,
+    oppWins,
+    ties,
+    rows,
+    swingCategories: rows.filter((x) => x.isClose),
+    isPredictive: !0,
+    usingLiveSchedule: !!scheduleData?.isLiveSchedule,
+    weekInfo,
+    userLineup,
+    oppLineup
+  };
+}
+
+// ============================================================================
+// Season Archive & New-Season Rollover (2026 -> 2027 -> 2028 -> ...)
+// ============================================================================
+function createSeasonArchive(league) {
+  const playerCount = (league.teams || []).reduce((sum, t) => sum + (t.roster?.length || 0), 0);
+  const notesCount = Object.keys(league.playerNotes || {}).length + (league.leagueNotes?.length || 0);
+  return {
+    id: `arch-${league.season}-${Date.now()}`,
+    season: league.season,
+    archivedAt: new Date().toISOString(),
+    leagueName: league.leagueName,
+    teamCount: league.teams?.length || 0,
+    playerCount,
+    notesCount,
+    watchlistCount: league.watchlist?.length || 0,
+    snapshot: {
+      season: league.season,
+      leagueName: league.leagueName,
+      yahooLeagueId: league.yahooLeagueId || "",
+      enabledCategoryKeys: [...(league.enabledCategoryKeys || [])],
+      keeperRules: { ...(league.keeperRules || {}) },
+      teams: JSON.parse(JSON.stringify(league.teams || [])),
+      draftPlan: JSON.parse(JSON.stringify(league.draftPlan || {})),
+      playerNotes: JSON.parse(JSON.stringify(league.playerNotes || {})),
+      leagueNotes: JSON.parse(JSON.stringify(league.leagueNotes || [])),
+      watchlist: [...(league.watchlist || [])],
+      savedTrades: JSON.parse(JSON.stringify(league.savedTrades || []))
+    }
+  };
+}
+
+function rolloverToNextSeason(league, opts = {}) {
+  const nextSeason = Number(opts.nextSeason) || (Number(league.season) || new Date().getFullYear()) + 1;
+  const keepArchive = opts.archiveFirst !== !1;
+  const clearRosters = opts.clearRosters !== !1;
+  const removeOppTeams = !!opts.removeOpponentTeams;
+  const clearDraft = opts.clearDraft !== !1;
+  const clearNotesWatch = opts.clearNotesWatchlist !== !1;
+
+  const prevArchives = Array.isArray(league.seasonArchives) ? league.seasonArchives : [];
+  const nextArchives = keepArchive ? [createSeasonArchive(league), ...prevArchives] : prevArchives;
+
+  const baseTeams = removeOppTeams
+    ? (league.teams || []).filter((t) => t.isUser)
+    : (league.teams || []);
+  const nextTeams = (baseTeams.length > 0 ? baseTeams : league.teams.slice(0, 1)).map((t) => ({
+    ...t,
+    wins: 0,
+    losses: 0,
+    ties: 0,
+    roster: clearRosters ? [] : t.roster
+  }));
+
+  const sched = generateFantasySchedule(nextSeason, {});
+  const w1 = sched[0];
+  return {
+    ...league,
+    season: nextSeason,
+    updatedAt: new Date().toISOString(),
+    teams: nextTeams,
+    seasonArchives: nextArchives,
+    weekDateOverrides: { ...(league.weekDateOverrides || {}) },
+    activeMatchup: {
+      opponentTeamId: nextTeams.find((t) => !t.isUser)?.id || "",
+      weekNum: 1,
+      startDate: w1.startDate,
+      endDate: w1.endDate,
+      weekLabel: w1.label
+    },
+    draftPlan: clearDraft
+      ? { rounds: 18, draftSlot: 1, snake: !0, syncKeepers: !0, myPicks: {}, takenIds: [], queueIds: [], otherKeepers: [], cheatSheet: [] }
+      : league.draftPlan,
+    savedTrades: clearDraft ? [] : (league.savedTrades || []),
+    playerNotes: clearNotesWatch ? {} : (league.playerNotes || {}),
+    leagueNotes: clearNotesWatch ? [] : (league.leagueNotes || []),
+    watchlist: clearNotesWatch ? [] : (league.watchlist || [])
+  };
+}
 function Wh(o, y, f, r, S, T, B, A) {
   const _=new Set;
   for(const j of y)for(const O of j.roster)_.add(O.playerId);
@@ -1465,7 +1869,7 @@ async function smartSyncDrive(cfg,localState,interactive=!0){
     return{action:"pushed",fileId:saved.fileId,loginHint:userEmail||cfg.loginHint||"",state:pushState,syncedAt:saved.syncedAt,remoteUpdatedAt:pushState.updatedAt};
   }
   return{action:"up_to_date",fileId:fid,loginHint:userEmail||cfg.loginHint||"",state:localState,syncedAt:new Date().toISOString(),remoteUpdatedAt:remoteState?.updatedAt||localState?.updatedAt};
-}const ly="rosteriq_mlb_league_v2",ay="rosteriq_gdrive_config_v2",ny="rosteriq_mlb_live_cache_v2";function wp(){const o=new Date,y=o.getDay(),f=y===0?-6:1-y,r=new Date(o);r.setDate(o.getDate()+f);const S=new Date(r);S.setDate(r.getDate()+6);const T=B=>B.toISOString().slice(0,10);return{startDate:T(r),endDate:T(S)}}function iy(){const{startDate:o,endDate:y}=wp();return{version:2,updatedAt:"1970-01-01T00:00:00.000Z",leagueName:"My MLB Keeper League",yahooLeagueId:"",season:new Date().getFullYear(),format:"h2h_categories",enabledCategoryKeys:[...bp],keeperRules:{mode:"round_cost",maxKeepers:5,roundPenalty:1,undraftedRound:15,salaryInflation:5,salaryBudget:260,maxYearsKept:3},teams:[{id:"team-my-squad",name:"My Team",manager:"Me",isUser:!0,wins:0,losses:0,ties:0,faabRemaining:100,waiverPriority:1,roster:[]}],activeMatchup:{opponentTeamId:"",startDate:o,endDate:y,weekLabel:"Current Week"},playerNotes:{},leagueNotes:[],watchlist:[],savedTrades:[]}}function Up(){const o=iy();try{const y=localStorage.getItem(ly);if(!y)return o;const f=JSON.parse(y),r=Array.isArray(f.teams)&&f.teams.length>0?f.teams:o.teams;return r.some(S=>S.isUser)||(r[0].isUser=!0),{...o,...f,teams:r,enabledCategoryKeys:Array.isArray(f.enabledCategoryKeys)&&f.enabledCategoryKeys.length>0?f.enabledCategoryKeys:o.enabledCategoryKeys,keeperRules:{...o.keeperRules,...f.keeperRules??{}},activeMatchup:{...o.activeMatchup,...f.activeMatchup??{}},playerNotes:f.playerNotes??{},leagueNotes:f.leagueNotes??[],watchlist:f.watchlist??[],savedTrades:f.savedTrades??[],yahooPositions:f.yahooPositions??{},draftPlan:{rounds:18,draftSlot:1,snake:!0,syncKeepers:!0,myPicks:{},takenIds:[],queueIds:[],otherKeepers:[],cheatSheet:[],...f.draftPlan??{}}}}catch{return o}}function Hp(o){try{localStorage.setItem(ly,JSON.stringify(o))}catch{}}function Lp(){const m=(document.querySelector('meta[name="google-client-id"]')?.getAttribute("content")||"").trim();let h="";try{const p=new URLSearchParams((window.location.hash||"").replace(/^#/,""));h=(p.get("driveClientId")||"").trim();if(h){p.delete("driveClientId");const r=p.toString();window.history.replaceState(null,"",window.location.pathname+window.location.search+(r?"#"+r:""))}}catch{}const o={clientId:h||m,fileName:"rosteriq-mlb-league.json",autoSync:!0};try{const y=localStorage.getItem(ay),c=y?{...o,...JSON.parse(y)}:o;return h?(c.clientId=h,localStorage.setItem(ay,JSON.stringify(c))):!c.clientId&&m&&(c.clientId=m),c}catch{return o}}function Gh(o){try{localStorage.setItem(ay,JSON.stringify(o))}catch{}}function qp(){try{const o=localStorage.getItem(ny);if(!o)return null;const y=JSON.parse(o);return!Array.isArray(y.players)||y.players.length===0?null:y}catch{return null}}function Yp(o){try{localStorage.setItem(ny,JSON.stringify(o))}catch{}}function Gp(o){return JSON.stringify(o,null,2)}function kp(o){const y=JSON.parse(o);if(!y||typeof y!="object"||!Array.isArray(y.teams))throw new Error("Invalid RosterIQ league backup file.");return{...iy(),...y,version:2,updatedAt:new Date().toISOString()}}
+}const ly="rosteriq_mlb_league_v2",ay="rosteriq_gdrive_config_v2",ny="rosteriq_mlb_live_cache_v2";function wp(){const o=new Date,y=o.getDay(),f=y===0?-6:1-y,r=new Date(o);r.setDate(o.getDate()+f);const S=new Date(r);S.setDate(r.getDate()+6);const T=B=>B.toISOString().slice(0,10);return{startDate:T(r),endDate:T(S)}}function iy(){const{startDate:o,endDate:y}=wp();return{version:2,updatedAt:"1970-01-01T00:00:00.000Z",leagueName:"My MLB Keeper League",yahooLeagueId:"",season:new Date().getFullYear(),format:"h2h_categories",enabledCategoryKeys:[...bp],keeperRules:{mode:"round_cost",maxKeepers:5,roundPenalty:1,undraftedRound:15,salaryInflation:5,salaryBudget:260,maxYearsKept:3},teams:[{id:"team-my-squad",name:"My Team",manager:"Me",isUser:!0,wins:0,losses:0,ties:0,faabRemaining:100,waiverPriority:1,roster:[]}],activeMatchup:{opponentTeamId:"",weekNum:1,startDate:o,endDate:y,weekLabel:"Week 1"},weekDateOverrides:{},seasonArchives:[],playerNotes:{},leagueNotes:[],watchlist:[],savedTrades:[]}}function Up(){const o=iy();try{const y=localStorage.getItem(ly);if(!y)return o;const f=JSON.parse(y),r=Array.isArray(f.teams)&&f.teams.length>0?f.teams:o.teams;return r.some(S=>S.isUser)||(r[0].isUser=!0),{...o,...f,teams:r,enabledCategoryKeys:Array.isArray(f.enabledCategoryKeys)&&f.enabledCategoryKeys.length>0?f.enabledCategoryKeys:o.enabledCategoryKeys,keeperRules:{...o.keeperRules,...f.keeperRules??{}},activeMatchup:{...o.activeMatchup,...f.activeMatchup??{}},weekDateOverrides:f.weekDateOverrides??{},seasonArchives:Array.isArray(f.seasonArchives)?f.seasonArchives:[],playerNotes:f.playerNotes??{},leagueNotes:f.leagueNotes??[],watchlist:f.watchlist??[],savedTrades:f.savedTrades??[],yahooPositions:f.yahooPositions??{},draftPlan:{rounds:18,draftSlot:1,snake:!0,syncKeepers:!0,myPicks:{},takenIds:[],queueIds:[],otherKeepers:[],cheatSheet:[],...f.draftPlan??{}}}}catch{return o}}function Hp(o){try{localStorage.setItem(ly,JSON.stringify(o))}catch{}}function Lp(){const m=(document.querySelector('meta[name="google-client-id"]')?.getAttribute("content")||"").trim();let h="";try{const p=new URLSearchParams((window.location.hash||"").replace(/^#/,""));h=(p.get("driveClientId")||"").trim();if(h){p.delete("driveClientId");const r=p.toString();window.history.replaceState(null,"",window.location.pathname+window.location.search+(r?"#"+r:""))}}catch{}const o={clientId:h||m,fileName:"rosteriq-mlb-league.json",autoSync:!0};try{const y=localStorage.getItem(ay),c=y?{...o,...JSON.parse(y)}:o;return h?(c.clientId=h,localStorage.setItem(ay,JSON.stringify(c))):!c.clientId&&m&&(c.clientId=m),c}catch{return o}}function Gh(o){try{localStorage.setItem(ay,JSON.stringify(o))}catch{}}function qp(){try{const o=localStorage.getItem(ny);if(!o)return null;const y=JSON.parse(o);return!Array.isArray(y.players)||y.players.length===0?null:y}catch{return null}}function Yp(o){try{localStorage.setItem(ny,JSON.stringify(o))}catch{}}function Gp(o){return JSON.stringify(o,null,2)}function kp(o){const y=JSON.parse(o);if(!y||typeof y!="object"||!Array.isArray(y.teams))throw new Error("Invalid RosterIQ league backup file.");return{...iy(),...y,version:2,updatedAt:new Date().toISOString()}}
 
 export {
   APP_VERSION,
@@ -1500,6 +1904,12 @@ export {
   qa,
   no,
   Cp,
+  generateFantasySchedule,
+  getUpcomingFantasySchedule,
+  fetchUpcomingMlbSchedule,
+  predictWeeklyMatchup,
+  createSeasonArchive,
+  rolloverToNextSeason,
   Wh,
   to,
   Ep,
