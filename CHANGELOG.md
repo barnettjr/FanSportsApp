@@ -1,5 +1,12 @@
 # RosterIQ Changelog
 
+## v2.9.4 — 2026-12-26
+- **Fixed FantasyPros API v2 `/mlb/players` & `/consensus-rankings` Integration:**
+  - Added full support for the official `GET /public/v2/json/mlb/players?ecr=included&show=pos_rank&external_ids=mlbam:yahoo` endpoint (handling both array and object-map `players` responses, extracting `rank_ecr`, `rank_adp`, `rank_ecr_pos`, and exact `mlbam` ID matching).
+  - Updated `/mlb/{season}/consensus-rankings` query sequence to use `?position=ALL&type=draft` and `?type=dynasty&position=ALL` without aborting `/mlb/players` on 403/tier limits.
+  - Added persistent FantasyPros API cache (`rosteriq_fp_market_cache_v1`) so synced API rankings apply immediately and are never wiped by subsequent MLB stat refreshes.
+  - Added live endpoint-by-endpoint diagnostics (`200 OK`, `HTTP 401/403`, or `CORS blocked`) plus an optional Personal CORS Proxy URL setting inside the FantasyPros API Key panel.
+
 ## v2.9.3 — 2026-12-26
 - **Official FantasyPros API Key Support (Public API v2):**
   - Added a masked **FantasyPros API Key (v2)** input with **Save & Sync API**, Show/Hide, Clear, and live status badge inside **Scoreboard → League & Categories Settings** and **Draft Planner → FP API / CSV**.

@@ -1,5 +1,5 @@
 /**
- * RosterIQ Core Engine (v2.9.3 • 2026-12-26)
+ * RosterIQ Core Engine (v2.9.4 • 2026-12-26)
  * ---------------------------------------------------------------------------
  * - Multi-source live MLB Stats API loader (current + prior season + fielding + sabermetrics)
  * - Live FantasyPros ECR, Consensus ADP, Dynasty ECR & FanGraphs Projections Loader
@@ -12,9 +12,9 @@
 import {
   computePlayerGrades,
   getProspectScoutReport
-} from "./analytics.js?v=2.9.3";
+} from "./analytics.js?v=2.9.4";
 
-const APP_VERSION = "2.9.3";
+const APP_VERSION = "2.9.4";
 const APP_BUILD_DATE = "2026-12-26";
 const TWO_WAY_PITCHER_ID_OFFSET = 10000000;
 const KNOWN_TWO_WAY_MLB_IDS = new Set([660271]);
@@ -603,6 +603,12 @@ function normalizeMarketKey(name, roleHint) {
 }
 function lookupMarketEntry(map, player) {
   if (!map || !player) return null;
+  const mlbId = getMlbPlayerId(player);
+  const roleKey = player.twoWayRole || (player.isPitcher && !player.isHitter ? "pitcher" : "batter");
+  if (mlbId > 0 && mlbId < 900000) {
+    if (player.twoWayRole && map[`mlbam:${mlbId}:${roleKey}`]) return map[`mlbam:${mlbId}:${roleKey}`];
+    if (!player.twoWayRole && map[`mlbam:${mlbId}`]) return map[`mlbam:${mlbId}`];
+  }
   const base = mu(stripTwoWaySuffix(player.baseName || player.name));
   if (player.twoWayRole === "pitcher") {
     return map[`${base} (pitcher)`] || null;
@@ -637,12 +643,20 @@ function extractBalancedJsonObject(text, marker) {
   }
   return null;
 }
+function extractPlayersList(payload) {
+  if (!payload) return [];
+  if (Array.isArray(payload)) return payload;
+  if (Array.isArray(payload.players)) return payload.players;
+  if (payload.players && typeof payload.players === "object") return Object.values(payload.players);
+  if (Array.isArray(payload.rankings)) return payload.rankings;
+  return [];
+}
 function parseFantasyProsPlayersArray(players) {
+  const list = extractPlayersList(players);
   const ecr = {}, adp = {};
-  for (const item of Array.isArray(players) ? players : []) {
-    const rawName = String(item.player_name || item.name || "").trim();
-    const ecrNum = Number(item.rank_ecr ?? item.ecr ?? item.rank);
-    if (!rawName || !Number.isFinite(ecrNum) || ecrNum <= 0) continue;
+  for (const item of list) {
+    if (!item || typeof item !== "object") continue;
+    const rawName = String(item.player_name || item.name || [item.first_name, item.last_name].filter(Boolean).join(" ") || "").trim();
     const rawPos = Array.isArray(item.positions) ? item.positions.join(",") : (item.player_positions || item.position_id || item.pos_rank || "");
     const posStr = String(rawPos).toUpperCase();
     const isOhtaniLike = /ohtani/i.test(rawName) || /\((?:batter|pitcher)\)/i.test(rawName);
@@ -652,21 +666,34 @@ function parseFantasyProsPlayersArray(players) {
       else if (/\(batter\)/i.test(rawName) || /\b(DH|UTIL|OF|1B|2B|3B|SS|C)\b/.test(posStr)) roleHint = "batter";
     }
     const key = normalizeMarketKey(rawName, roleHint);
-    if (!key) continue;
-    const entry = {
-      ecr: Math.round(ecrNum),
-      avg: Number.isFinite(Number(item.rank_ave)) ? Number(Number(item.rank_ave).toFixed(1)) : Math.round(ecrNum),
-      min: Number.isFinite(Number(item.rank_min)) ? Number(item.rank_min) : null,
-      max: Number.isFinite(Number(item.rank_max)) ? Number(item.rank_max) : null,
-      std: Number.isFinite(Number(item.rank_std)) ? Number(Number(item.rank_std).toFixed(1)) : null,
-      tier: Number.isFinite(Number(item.tier)) ? Number(item.tier) : null,
-      posRank: item.pos_rank ? String(item.pos_rank) : null,
-      positions: posStr || null
-    };
-    if (!ecr[key] || entry.ecr < ecr[key].ecr) ecr[key] = entry;
-    const adpVal = Number(item.adp ?? item.rank_adp ?? item.avg_adp);
-    if (Number.isFinite(adpVal) && adpVal > 0 && adpVal < 2000) {
-      if (!adp[key] || adpVal < adp[key].adp) adp[key] = { adp: Number(adpVal.toFixed(1)), adpRank: Math.round(adpVal) };
+    const mlbamId = Number(item.mlbam_id ?? item.external_ids?.mlbam ?? item.external_ids?.MLBAM ?? item.mlb_id ?? 0);
+    const ecrNum = Number(item.rank_ecr ?? item.ecr_rank ?? item.ecr?.overall ?? (typeof item.ecr === "number" ? item.ecr : NaN) ?? item.rank);
+    const posRankRaw = item.pos_rank ?? item.rank_ecr_pos ?? item.position_rank ?? null;
+    if (rawName && Number.isFinite(ecrNum) && ecrNum > 0 && key) {
+      const entry = {
+        ecr: Math.round(ecrNum),
+        avg: Number.isFinite(Number(item.rank_ave)) ? Number(Number(item.rank_ave).toFixed(1)) : Math.round(ecrNum),
+        min: Number.isFinite(Number(item.rank_min)) ? Number(item.rank_min) : null,
+        max: Number.isFinite(Number(item.rank_max)) ? Number(item.rank_max) : null,
+        std: Number.isFinite(Number(item.rank_std ?? item.std_dev)) ? Number(Number(item.rank_std ?? item.std_dev).toFixed(1)) : null,
+        tier: Number.isFinite(Number(item.tier)) ? Number(item.tier) : null,
+        posRank: posRankRaw ? String(posRankRaw) : null,
+        positions: posStr || null
+      };
+      if (!ecr[key] || entry.ecr < ecr[key].ecr) ecr[key] = entry;
+      if (mlbamId > 0) {
+        const idKey = roleHint ? `mlbam:${mlbamId}:${roleHint}` : `mlbam:${mlbamId}`;
+        if (!ecr[idKey] || entry.ecr < ecr[idKey].ecr) ecr[idKey] = entry;
+      }
+    }
+    const adpVal = Number(item.rank_adp ?? item.adp ?? item.avg_adp ?? item.ecr?.adp);
+    if (rawName && Number.isFinite(adpVal) && adpVal > 0 && adpVal < 2000 && key) {
+      const adpEntry = { adp: Number(adpVal.toFixed(1)), adpRank: Math.round(adpVal) };
+      if (!adp[key] || adpVal < adp[key].adp) adp[key] = adpEntry;
+      if (mlbamId > 0) {
+        const idKey = roleHint ? `mlbam:${mlbamId}:${roleHint}` : `mlbam:${mlbamId}`;
+        if (!adp[idKey] || adpVal < adp[idKey].adp) adp[idKey] = adpEntry;
+      }
     }
   }
   return { ecr, adp };
@@ -677,6 +704,8 @@ function parseFantasyProsEcrHtml(html) {
   return parseFantasyProsPlayersArray(data?.players).ecr;
 }
 const FP_API_KEY_STORAGE = "rosteriq_fp_api_key_v1";
+const FP_API_PROXY_STORAGE = "rosteriq_fp_api_proxy_v1";
+const FP_MARKET_CACHE_STORAGE = "rosteriq_fp_market_cache_v1";
 function loadFpApiKey() {
   try { return (localStorage.getItem(FP_API_KEY_STORAGE) || "").trim(); } catch { return ""; }
 }
@@ -688,15 +717,54 @@ function saveFpApiKey(key) {
   } catch {}
   return clean;
 }
-async function fetchFantasyProsApiData(apiKey, seasonPref) {
+function loadFpProxyUrl() {
+  try { return (localStorage.getItem(FP_API_PROXY_STORAGE) || "").trim(); } catch { return ""; }
+}
+function saveFpProxyUrl(url) {
+  const clean = String(url || "").trim().replace(/\/+$/, "");
+  try {
+    if (clean) localStorage.setItem(FP_API_PROXY_STORAGE, clean);
+    else localStorage.removeItem(FP_API_PROXY_STORAGE);
+  } catch {}
+  return clean;
+}
+function loadFpMarketCache() {
+  try {
+    const raw = localStorage.getItem(FP_MARKET_CACHE_STORAGE);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return parsed && parsed.ecr && Object.keys(parsed.ecr).length > 0 ? parsed : null;
+  } catch { return null; }
+}
+function saveFpMarketCache(data) {
+  try {
+    if (data && data.ecr && Object.keys(data.ecr).length > 0) {
+      localStorage.setItem(FP_MARKET_CACHE_STORAGE, JSON.stringify(data));
+    } else {
+      localStorage.removeItem(FP_MARKET_CACHE_STORAGE);
+    }
+  } catch {}
+}
+function buildFpRequestUrl(apiPath, proxyBase) {
+  const direct = `https://api.fantasypros.com/public/v2/json${apiPath}`;
+  const px = String(proxyBase || "").trim();
+  if (!px) return direct;
+  if (px.includes("{url}")) return px.replace("{url}", encodeURIComponent(direct));
+  if (px.includes("?")) return `${px}${encodeURIComponent(direct)}`;
+  return `${px.replace(/\/+$/, "")}/public/v2/json${apiPath}`;
+}
+async function fetchFantasyProsApiData(apiKey, seasonPref, proxyBase = "") {
   const key = String(apiKey || "").trim();
-  if (!key) return { ok: !1, error: "Enter a FantasyPros API key first." };
+  if (!key) return { ok: !1, error: "Enter a FantasyPros API key first.", diagnostics: [] };
+  const px = String(proxyBase || loadFpProxyUrl() || "").trim();
   const now = new Date();
   const baseYr = Number(seasonPref) || (now.getMonth() >= 9 ? now.getFullYear() + 1 : now.getFullYear());
   const trySeasons = Array.from(new Set([baseYr, baseYr - 1].filter(y => y >= 2024)));
-  const apiFetchJson = async (url) => {
+  const diagnostics = [];
+  const apiFetchJson = async (apiPath) => {
+    const url = buildFpRequestUrl(apiPath, px);
     const ac = typeof AbortController !== "undefined" ? new AbortController() : null;
-    const timer = ac ? setTimeout(() => ac.abort(), 12000) : null;
+    const timer = ac ? setTimeout(() => ac.abort(), 14000) : null;
     try {
       const res = await fetch(url, {
         headers: { "x-api-key": key, "Accept": "application/json" },
@@ -704,73 +772,110 @@ async function fetchFantasyProsApiData(apiKey, seasonPref) {
       });
       if (timer) clearTimeout(timer);
       if (res.status === 401 || res.status === 403) {
-        return { ok: !1, status: res.status, authError: !0 };
+        diagnostics.push(`${apiPath} → HTTP ${res.status}`);
+        return { ok: !1, status: res.status, authError: res.status === 401, forbidden: res.status === 403 };
       }
-      if (!res.ok) return { ok: !1, status: res.status };
+      if (!res.ok) {
+        diagnostics.push(`${apiPath} → HTTP ${res.status}`);
+        return { ok: !1, status: res.status };
+      }
       const data = await res.json().catch(() => null);
-      return { ok: !!data, status: res.status, data };
+      const listLen = extractPlayersList(data).length;
+      diagnostics.push(`${apiPath} → 200 OK (${listLen} players)`);
+      return { ok: !!data && listLen > 0, status: res.status, data, listLen };
     } catch (err) {
       if (timer) clearTimeout(timer);
-      return { ok: !1, networkError: !0, message: err?.message || "Network or CORS error" };
+      const msg = err?.message || "Network/CORS error";
+      diagnostics.push(`${apiPath} → Blocked (${msg})`);
+      return { ok: !1, networkError: !0, message: msg };
     }
   };
-  let overallData = null, seasonUsed = null, sawAuthErr = !1, sawNetErr = !1;
-  for (const yr of trySeasons) {
-    for (const qs of ["?type=overall", "?type=draft", ""]) {
-      const res = await apiFetchJson(`https://api.fantasypros.com/public/v2/json/mlb/${yr}/consensus-rankings${qs}`);
-      if (res.authError) { sawAuthErr = !0; break; }
-      if (res.networkError) { sawNetErr = !0; break; }
-      if (res.ok && Array.isArray(res.data?.players) && res.data.players.length > 0) {
-        overallData = res.data;
-        seasonUsed = yr;
-        break;
+
+  // 1. Official /mlb/players endpoint (returns rank_ecr, rank_adp, rank_ecr_pos, positions, mlbam external IDs)
+  let playersRes = null, sawAuthErr = !1, sawNetErr = !1;
+  for (const apiPath of [
+    "/mlb/players?ecr=included&show=pos_rank&external_ids=mlbam:yahoo",
+    "/mlb/players?ecr=included&show=pos_rank",
+    "/mlb/players?ecr=included"
+  ]) {
+    const r = await apiFetchJson(apiPath);
+    if (r.authError) { sawAuthErr = !0; break; }
+    if (r.networkError) { sawNetErr = !0; break; }
+    if (r.ok) { playersRes = r.data; break; }
+  }
+
+  // 2. Official /mlb/{season}/consensus-rankings endpoint (Overall + Dynasty) — skip if auth/CORS already blocked
+  let overallData = null, seasonUsed = null, dynData = null;
+  if (!sawAuthErr && !sawNetErr) {
+    for (const yr of trySeasons) {
+      for (const qs of ["?position=ALL&type=draft", "?type=draft", "?position=ALL", "?type=overall", ""]) {
+        const r = await apiFetchJson(`/mlb/${yr}/consensus-rankings${qs}`);
+        if (r.authError) { sawAuthErr = !0; break; }
+        if (r.networkError) { sawNetErr = !0; break; }
+        if (r.ok) { overallData = r.data; seasonUsed = yr; break; }
+      }
+      if (overallData || sawAuthErr || sawNetErr) break;
+    }
+    if (seasonUsed && !sawAuthErr && !sawNetErr) {
+      for (const qs of ["?type=dynasty&position=ALL", "?type=dynasty", "?type=DK&position=ALL"]) {
+        const r = await apiFetchJson(`/mlb/${seasonUsed}/consensus-rankings${qs}`);
+        if (r.ok) { dynData = r.data; break; }
       }
     }
-    if (overallData || sawAuthErr || sawNetErr) break;
   }
+
   if (sawAuthErr) {
-    return { ok: !1, error: "FantasyPros API rejected this key (HTTP 401/403). Double-check your x-api-key." };
-  }
-  if (sawNetErr && !overallData) {
     return {
       ok: !1,
-      isCorsBlocked: !0,
-      error: "FantasyPros API blocked direct browser CORS from this origin. Your key is saved — to sync automatically via GitHub Pages, add FANTASYPROS_API_KEY in GitHub Repo Settings → Secrets → Actions and run the Refresh workflow, or upload a FantasyPros CSV below."
+      diagnostics,
+      error: "FantasyPros API rejected your key (HTTP 401 Unauthorized). Double-check your x-api-key."
     };
   }
-  if (!overallData) {
-    return { ok: !1, error: `No MLB consensus rankings returned by FantasyPros API for ${trySeasons.join(" / ")}.` };
-  }
-  const overallParsed = parseFantasyProsPlayersArray(overallData.players);
-  // Also pull Dynasty consensus rankings in parallel
-  let dynData = null;
-  for (const qs of ["?type=dynasty", "?type=DK"]) {
-    const res = await apiFetchJson(`https://api.fantasypros.com/public/v2/json/mlb/${seasonUsed}/consensus-rankings${qs}`);
-    if (res.ok && Array.isArray(res.data?.players) && res.data.players.length > 0) {
-      dynData = res.data;
-      break;
+
+  const fromPlayers = playersRes ? parseFantasyProsPlayersArray(playersRes) : { ecr: {}, adp: {} };
+  const fromConsensus = overallData ? parseFantasyProsPlayersArray(overallData) : { ecr: {}, adp: {} };
+  const dynastyEcr = dynData ? parseFantasyProsPlayersArray(dynData).ecr : {};
+
+  // Merge: consensus-rankings wins for ECR (includes min/max/avg/std/tier), /mlb/players fills ADP + MLBAM IDs + any missing players
+  const ecr = { ...fromPlayers.ecr, ...fromConsensus.ecr };
+  const adp = { ...fromConsensus.adp, ...fromPlayers.adp };
+  const ecrCount = Object.keys(ecr).filter(k => !k.startsWith("mlbam:")).length;
+  const adpCount = Object.keys(adp).filter(k => !k.startsWith("mlbam:")).length;
+  const dynCount = Object.keys(dynastyEcr).filter(k => !k.startsWith("mlbam:")).length;
+
+  if (ecrCount === 0 && adpCount === 0) {
+    if (sawNetErr) {
+      return {
+        ok: !1,
+        isCorsBlocked: !0,
+        diagnostics,
+        error: "Browser CORS blocked direct calls to api.fantasypros.com (FantasyPros API does not send browser CORS headers). To use your API key automatically on GitHub Pages, add FANTASYPROS_API_KEY in GitHub Repo Settings → Secrets → Actions and run the daily Refresh workflow (or enter your own Cloudflare Worker proxy URL below, or upload a FantasyPros CSV)."
+      };
     }
+    return {
+      ok: !1,
+      diagnostics,
+      error: `FantasyPros API responded, but returned 0 ranked MLB players. Check diagnostics below (${diagnostics.slice(-2).join(" • ")}).`
+    };
   }
-  const dynastyEcr = dynData ? parseFantasyProsPlayersArray(dynData.players).ecr : {};
+
   const marketData = {
     fetchedAt: new Date().toISOString(),
     sourceMode: "fantasypros-api",
-    seasonUsed,
+    seasonUsed: seasonUsed || baseYr,
     fgSystem: null,
-    ecr: overallParsed.ecr,
-    adp: overallParsed.adp,
+    ecr,
+    adp,
     dynastyEcr,
     fangraphs: {}
   };
+  saveFpMarketCache(marketData);
   return {
     ok: !0,
-    seasonUsed,
+    seasonUsed: seasonUsed || baseYr,
     marketData,
-    counts: {
-      ecr: Object.keys(overallParsed.ecr).length,
-      adp: Object.keys(overallParsed.adp).length,
-      dynastyEcr: Object.keys(dynastyEcr).length
-    }
+    diagnostics,
+    counts: { ecr: ecrCount, adp: adpCount, dynastyEcr: dynCount }
   };
 }
 function parseFantasyProsAdpHtml(html) {
@@ -997,6 +1102,8 @@ async function fetchLiveMarketData(forceLive = !1, fpApiKey = "") {
     };
   }
   if (repoSnap) return repoSnap;
+  const cachedFp = loadFpMarketCache();
+  if (cachedFp) return cachedFp;
   // 2. Live browser-side fetch from FantasyPros + FanGraphs via CORS proxy failover
   const [ecrHtml, adpHtml, dynHtml, fgData] = await Promise.all([
     fetchTextWithProxyFallback("https://www.fantasypros.com/mlb/rankings/overall.php"),
@@ -2697,6 +2804,10 @@ export {
   parseFanGraphsProjections,
   loadFpApiKey,
   saveFpApiKey,
+  loadFpProxyUrl,
+  saveFpProxyUrl,
+  loadFpMarketCache,
+  saveFpMarketCache,
   fetchFantasyProsApiData,
   fetchLiveMarketData,
   POS_SCARCITY_BONUS,
