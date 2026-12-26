@@ -1,5 +1,5 @@
 /**
- * RosterIQ Stylesheet (v2.5.0 • 2026-12-25)
+ * RosterIQ Stylesheet (v2.5.1 • 2026-12-25)
  * Mobile-first, touch-friendly layout with automatic light & dark mode support.
  */
 
@@ -1424,12 +1424,13 @@ dialog.app-dialog::backdrop {
     padding: 0.4rem 0.5rem;
   }
 
-  /* Bottom-sheet modal presentation on mobile */
+  /* Bottom-sheet modal presentation on mobile (full height anchored to top) */
   dialog.app-dialog {
     margin: auto 0 0 0;
     inline-size: 100dvw;
     max-inline-size: 100dvw;
-    max-block-size: 92dvh;
+    block-size: 94dvh;
+    max-block-size: 94dvh;
     border-radius: 18px 18px 0 0;
     border-inline: none;
     border-block-end: none;
@@ -1717,6 +1718,26 @@ dialog.app-dialog::backdrop {
 }
 
 @media (max-width: 767px) {
+  dialog.app-dialog {
+    margin: auto 0 0 0;
+    inline-size: 100dvw;
+    max-inline-size: 100dvw;
+    block-size: 94dvh;
+    max-block-size: 94dvh;
+    border-radius: 18px 18px 0 0;
+    border-inline: none;
+    border-block-end: none;
+  }
+
+  dialog.app-dialog[open] {
+    display: flex;
+    flex-direction: column;
+  }
+
+  dialog.app-dialog .dialog-body {
+    flex: 1 1 auto;
+  }
+
   .category-board.m-cat-3 {
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 0.42rem;
@@ -1732,6 +1753,155 @@ dialog.app-dialog::backdrop {
 
   .m-trade-pad {
     padding-block-end: 4.5rem;
+  }
+}
+
+/* Bigger Close Button (Desktop & Mobile) */
+.dialog-close-btn {
+  inline-size: 42px;
+  block-size: 42px;
+  min-block-size: 42px !important;
+  padding: 0;
+  border-radius: 999px;
+  background: var(--surface-elev);
+  border: 1px solid var(--border);
+  color: var(--text);
+  flex-shrink: 0;
+}
+
+.dialog-close-btn:hover {
+  border-color: var(--sky);
+  background: color-mix(in srgb, var(--sky) 14%, var(--surface-elev));
+}
+
+/* Readable Color-Coded Grade Strip (Now -> Exp | Floor - Ceil) */
+.grade-strip {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  padding: 0.28rem 0.6rem;
+  border-radius: 10px;
+  background: var(--surface-elev);
+  border: 1px solid var(--border);
+  font-size: 0.76rem;
+  line-height: 1.2;
+}
+
+.grade-seg {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.24rem;
+}
+
+.grade-seg-lbl {
+  font-size: 0.64rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.grade-seg-val {
+  font-weight: 800;
+  font-size: 0.8rem;
+}
+
+.grade-strip-div {
+  inline-size: 1px;
+  block-size: 14px;
+  background: var(--border);
+}
+
+/* Clickable Tier Tile & Interactive Tier Scale */
+.kpi-tile-clickable {
+  text-align: left;
+  cursor: pointer;
+  align-items: flex-start;
+  justify-content: flex-start;
+  flex-direction: column;
+  gap: 0.25rem;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.kpi-tile-clickable:hover {
+  border-color: var(--sky);
+  background: color-mix(in srgb, var(--sky) 6%, var(--surface-elev));
+}
+
+.tier-scale-card {
+  background: var(--surface-elev);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 0.8rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.tier-scale-bar-wrap {
+  position: relative;
+  padding-block-start: 1.35rem;
+}
+
+.tier-scale-bar {
+  display: flex;
+  block-size: 12px;
+  border-radius: 999px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+}
+
+.tier-scale-marker {
+  position: absolute;
+  top: 0;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  pointer-events: none;
+}
+
+.tier-scale-pin {
+  background: var(--text);
+  color: var(--bg);
+  font-size: 0.66rem;
+  font-weight: 800;
+  padding: 0.08rem 0.38rem;
+  border-radius: 999px;
+  white-space: nowrap;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.28);
+}
+
+.tier-scale-stem {
+  inline-size: 2px;
+  block-size: 16px;
+  background: var(--text);
+}
+
+.tier-scale-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 0.35rem;
+}
+
+.tier-scale-step {
+  padding: 0.4rem 0.35rem;
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  text-align: center;
+  font-size: 0.7rem;
+}
+
+.tier-scale-step.active {
+  border-width: 2px;
+  font-weight: 800;
+}
+
+@media (max-width: 520px) {
+  .tier-scale-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 

@@ -1,5 +1,11 @@
 # RosterIQ Changelog
 
+## v2.5.1 — 2026-12-25
+- **Clean League Power Rankings:** Removed `W` and `L` columns/inputs from the Scoreboard standings table and sorted teams live by Power (`#`, `Team`, `Players`, `Power`).
+- **Clickable Player Tier Scale:** Clicking/tapping the **Tier** tile in the Player Card (both desktop and mobile) reveals the full 0–100 Tier Scale (**Stream**, **Depth**, **Solid**, **Core**, **Elite**) with a live pin showing exactly where the player sits and how many points to the next tier.
+- **Readable Color-Coded Grade Strip:** Replaced the plain gray `C→B- • Flr C-/Ceil A` pill with a segmented, labeled, color-coded **Now → Exp | Flr – Ceil** strip across Free Agents, Dynasty, and Leaderboard.
+- **Full-Height Mobile Player Card & Larger Close Button:** Locked the mobile Player Card sheet to `94dvh` so it stays anchored cleanly to the top across all 4 tabs (even on shorter tabs like History), and enlarged the `X` close button (`42×42px` circular button with `22px` icon) in both desktop and mobile views.
+
 ## v2.5.0 — 2026-12-25
 - **Mobile-Only Native App Redesign (Desktop 100% Untouched):**
   - **4 Pinned Mobile Bottom Tabs + “More” Sheet:** Pinned **Scores**, **Rosters**, **FAs**, and **Leaders** on the mobile bottom bar, plus a **More** bottom sheet drawer housing **Draft Planner**, **Dynasty Rankings**, **Keeper Planner**, **Trade Lab**, **Notes & Watchlist**, **Google Drive Sync**, and **Refresh MLB**.

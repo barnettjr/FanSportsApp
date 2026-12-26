@@ -1,5 +1,5 @@
 /**
- * RosterIQ Application & UI Views (v2.5.0 • 2026-12-25)
+ * RosterIQ Application & UI Views (v2.5.1 • 2026-12-25)
  * ---------------------------------------------------------------------------
  * - AppProvider context with newest-wins Auto-Sync (load, focus, edits/notes, pagehide)
  * - Responsive desktop sidebar & touch-friendly mobile navigation shell
@@ -50,7 +50,7 @@ import {
   Yv,
   Dn,
   Vv
-} from "./vendor.js?v=2.5.0";
+} from "./vendor.js?v=2.5.1";
 
 import {
   APP_VERSION,
@@ -116,7 +116,7 @@ import {
   Yp,
   Gp,
   kp
-} from "./engine.js?v=2.5.0";
+} from "./engine.js?v=2.5.1";
 
 import {
   gradeMetric,
@@ -124,7 +124,7 @@ import {
   getProspectScoutReport,
   fetchPlayerDeepIntel,
   getResearchLinks
-} from "./analytics.js?v=2.5.0";
+} from "./analytics.js?v=2.5.1";
 
 const sy=L.createContext(null);
 function Vp({children:o}) {
@@ -650,8 +650,8 @@ function MobileSheet({ open, onClose, title, subtitle, className = "", children 
               ]
             }),
             s.jsx("button", {
-              type: "button", className: "btn btn-ghost btn-sm", onClick: onClose, "aria-label": "Close sheet",
-              children: s.jsx(Dn, { size: 18 })
+              type: "button", className: "dialog-close-btn", onClick: onClose, "aria-label": "Close sheet",
+              children: s.jsx(Dn, { size: 22 })
             })
           ]
         }),
@@ -1004,13 +1004,116 @@ function scoreGradeChipClass(score) {
   const n = Number(score) || 0;
   return n >= 85 ? "grade-chip-elite" : n >= 71 ? "grade-chip-good" : n >= 52 ? "grade-chip-avg" : n >= 36 ? "grade-chip-below" : "grade-chip-poor";
 }
+function scoreGradeTextClass(score) {
+  const n = Number(score) || 0;
+  return n >= 85 ? "grade-elite" : n >= 71 ? "grade-good" : n >= 52 ? "" : n >= 36 ? "grade-below" : "grade-poor";
+}
+function PlayerGradeStrip({ grades, show2080 = !1 }) {
+  if (!grades) return null;
+  return s.jsxs("div", {
+    className: "grade-strip tabular",
+    title: `Current ${grades.currentGrade} (${grades.currentScore}) → Expected ${grades.expectedGrade} (${grades.expectedScore}) • Floor ${grades.floorGrade} (${grades.floor2080}) to Ceiling ${grades.ceilingGrade} (${grades.ceiling2080})`,
+    children: [
+      s.jsxs("span", {
+        className: "grade-seg",
+        children: [
+          s.jsx("span", { className: "grade-seg-lbl", children: "Now" }),
+          s.jsx("span", { className: `grade-seg-val ${scoreGradeTextClass(grades.currentScore)}`, children: grades.currentGrade }),
+          s.jsx("span", { className: "muted", children: "→" }),
+          s.jsx("span", { className: "grade-seg-lbl", children: "Exp" }),
+          s.jsx("span", { className: `grade-seg-val ${scoreGradeTextClass(grades.expectedScore)}`, children: grades.expectedGrade })
+        ]
+      }),
+      s.jsx("span", { className: "grade-strip-div", "aria-hidden": "true" }),
+      s.jsxs("span", {
+        className: "grade-seg",
+        children: [
+          s.jsx("span", { className: "grade-seg-lbl", children: "Flr" }),
+          s.jsx("span", { className: `grade-seg-val ${scoreGradeTextClass(grades.floorScore)}`, children: show2080 ? `${grades.floorGrade} (${grades.floor2080})` : grades.floorGrade }),
+          s.jsx("span", { className: "muted", children: "–" }),
+          s.jsx("span", { className: "grade-seg-lbl", children: "Ceil" }),
+          s.jsx("span", { className: `grade-seg-val ${scoreGradeTextClass(grades.ceilingScore)}`, children: show2080 ? `${grades.ceilingGrade} (${grades.ceiling2080})` : grades.ceilingGrade })
+        ]
+      })
+    ]
+  });
+}
+const TIER_SCALE_STEPS = [
+  { name: "Stream", min: 0, max: 41, width: 42, color: "#f43f5e", desc: "Matchup / Replacement" },
+  { name: "Depth", min: 42, max: 57, width: 16, color: "#f59e0b", desc: "Bench / Speculative" },
+  { name: "Solid", min: 58, max: 72, width: 15, color: "#38bdf8", desc: "Everyday Starter" },
+  { name: "Core", min: 73, max: 85, width: 13, color: "#22c55e", desc: "Keeper Core Anchor" },
+  { name: "Elite", min: 86, max: 100, width: 14, color: "#10b981", desc: "League-Winning Star" }
+];
+function tierColorClass(tier) {
+  return tier === "Elite" ? "grade-elite" : tier === "Core" ? "text-green" : tier === "Solid" ? "grade-good" : tier === "Depth" ? "grade-below" : "grade-poor";
+}
+function TierScalePanel({ playerName, score, tier }) {
+  const sVal = Math.max(0, Math.min(100, Number(score) || 0));
+  const curIdx = TIER_SCALE_STEPS.findIndex(t => t.name === tier);
+  const nextTier = curIdx >= 0 && curIdx < TIER_SCALE_STEPS.length - 1 ? TIER_SCALE_STEPS[curIdx + 1] : null;
+  const ptsToNext = nextTier ? Math.max(1, nextTier.min - sVal) : 0;
+  return s.jsxs("section", {
+    className: "tier-scale-card",
+    children: [
+      s.jsxs("div", {
+        style: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.5rem", flexWrap: "wrap" },
+        children: [
+          s.jsx("strong", { style: { fontSize: "0.86rem" }, children: "RosterIQ Player Value Tier Scale (0–100)" }),
+          s.jsxs("span", {
+            className: "kpi-sub tabular",
+            children: [
+              s.jsx("strong", { className: tierColorClass(tier), children: `${sVal}/100 (${tier})` }),
+              nextTier ? ` • ${ptsToNext} pt${ptsToNext === 1 ? "" : "s"} to ${nextTier.name}` : " • Top Fantasy Tier"
+            ]
+          })
+        ]
+      }),
+      s.jsxs("div", {
+        className: "tier-scale-bar-wrap",
+        children: [
+          s.jsxs("div", {
+            className: "tier-scale-marker",
+            style: { left: `${Math.max(4, Math.min(96, sVal))}%` },
+            children: [
+              s.jsx("span", { className: "tier-scale-pin tabular", children: `${sVal}` }),
+              s.jsx("span", { className: "tier-scale-stem" })
+            ]
+          }),
+          s.jsx("div", {
+            className: "tier-scale-bar",
+            children: TIER_SCALE_STEPS.map(st => s.jsx("div", {
+              style: { width: `${st.width}%`, background: st.color, opacity: st.name === tier ? 1 : 0.42 }
+            }, st.name))
+          })
+        ]
+      }),
+      s.jsx("div", {
+        className: "tier-scale-grid",
+        children: TIER_SCALE_STEPS.map(st => s.jsxs("div", {
+          className: `tier-scale-step ${st.name === tier ? "active" : ""}`,
+          style: st.name === tier ? { borderColor: st.color } : void 0,
+          children: [
+            s.jsx("div", { style: { color: st.color, fontWeight: 800, fontSize: "0.76rem" }, children: st.name }),
+            s.jsx("div", { className: "tabular muted", style: { fontSize: "0.66rem" }, children: `${st.min}–${st.max}` }),
+            s.jsx("div", { className: "muted", style: { fontSize: "0.64rem", marginTop: "0.1rem" }, children: st.desc })
+          ]
+        }, st.name))
+      }),
+      s.jsxs("p", {
+        className: "kpi-sub",
+        children: [playerName, " ranks in the ", s.jsx("strong", { className: tierColorClass(tier), children: tier }), " tier based on 2027 projections, ECR consensus, expected Statcast metrics, position scarcity, and dynasty value."]
+      })
+    ]
+  });
+}
 function Xv() {
   const {
     league:o, enabledCategories:y, inspectedPlayer:f, setInspectedPlayer:r, playerEvals:S, assignPlayerToTeam:T, getPlayerNote:B, upsertPlayerNote:A, isWatchlisted:_, toggleWatchlist:g, setPlayerPositions
   }
   =zl(), isMobile=useIsMobile();
   const d=L.useRef(null), [h, p]=L.useState(""), [w, H]=L.useState([]), [U, j]=L.useState(!1);
-  const[hist, setHist]=L.useState(null), [histBusy, setHistBusy]=L.useState(!1), [showInj, setShowInj]=L.useState(!1);
+  const[hist, setHist]=L.useState(null), [histBusy, setHistBusy]=L.useState(!1), [showInj, setShowInj]=L.useState(!1), [showTierScale, setShowTierScale]=L.useState(!1);
   const[deepIntel, setDeepIntel]=L.useState(null), [intelBusy, setIntelBusy]=L.useState(!1);
   const[mTab, setMTab]=L.useState("overview");
   L.useEffect(()=> {
@@ -1018,7 +1121,7 @@ function Xv() {
     if(G) {
       if(f) {
         const z=B(f.id);
-        p(z?.text??""), H(z?.tags??[]), j(!1), setShowInj(!1), setMTab("overview");
+        p(z?.text??""), H(z?.tags??[]), j(!1), setShowInj(!1), setShowTierScale(!1), setMTab("overview");
         G.open||G.showModal();
         let active=!0;
         setHist(PLAYER_HISTORY_CACHE.get(f.id)||null);
@@ -1102,7 +1205,7 @@ function Xv() {
           })]
         }),
         s.jsx("button", {
-          type:"button", className:"btn btn-ghost btn-sm", onClick:()=>d.current?.close(), "aria-label":"Close player details", children:s.jsx(Dn, {size:18})
+          type:"button", className:"dialog-close-btn", onClick:()=>d.current?.close(), "aria-label":"Close player details", children:s.jsx(Dn, {size:22})
         })]
       }),
       isMobile&&s.jsx("div", {
@@ -1215,13 +1318,16 @@ function Xv() {
               className:"kpi-value tabular", style:{fontSize:"1.1rem"}, children:isPit?f.volume.ip.toFixed(1):`${f.volume.pa}/${f.volume.ab}`
             })]
           }),
-          s.jsxs("div", {
-            className:"kpi-tile", children:[s.jsx("span", {className:"kpi-label",children:isMobile?"ECR / Dyn":"Tier"}),
+          s.jsxs("button", {
+            type:"button", className:"kpi-tile kpi-tile-clickable", onClick:()=>setShowTierScale(v=>!v), "aria-expanded":showTierScale, title:"Tap to see where this player sits on the 0–100 Tier Scale", children:[
+            s.jsxs("span", {className:"kpi-label",style:{display:"inline-flex",alignItems:"center",gap:"0.25rem"},children:["Tier ", s.jsx("span", {style:{color:"var(--sky)"},children:showTierScale?"▴":"▾"})]}),
             s.jsx("span", {
-              className:"kpi-value tabular", style:{fontSize:isMobile?"0.94rem":"1.1rem"}, children:isMobile?`#${f.ecrRank||"—"} • ${f.dynastyScore||"—"}`:(O?.tier??"—")
-            })]
+              className:`kpi-value ${O?.tier?tierColorClass(O.tier):""}`, style:{fontSize:"1.1rem"}, children:O?.tier??"—"
+            }),
+            s.jsx("span", {className:"kpi-sub",style:{fontSize:"0.68rem"},children:showTierScale?"Hide scale":"Tap for scale"})]
           })]
         }),
+        showOv&&showTierScale&&O&&s.jsx(TierScalePanel, {playerName:f.name,score:O.compositeScore,tier:O.tier}),
         showOv&&grades&&s.jsxs("section", {
           style: {
             background:"var(--surface-elev)", border:"1px solid var(--border)", borderRadius:"var(--radius-md)", padding:"0.8rem", display:"flex", flexDirection:"column", gap:"0.6rem"
@@ -1661,7 +1767,7 @@ function Kv() {
         })]
       }),
       s.jsx("button", {
-        type:"button", className:"btn btn-ghost btn-sm", onClick:()=>H.current?.close(), "aria-label":"Close Google Drive settings", children:s.jsx(Dn, {size:18})
+        type:"button", className:"dialog-close-btn", onClick:()=>H.current?.close(), "aria-label":"Close Google Drive settings", children:s.jsx(Dn, {size:22})
       })]
     }), (h||p)&&s.jsxs("div", {
       style:{padding:"0.75rem 1.2rem 0",display:"flex",flexDirection:"column",gap:"0.45rem"}, children:[h&&s.jsxs("div", {
@@ -2018,10 +2124,10 @@ function Jv() {
         className:"card", children:[s.jsxs("div", {
           className:"card-header", children:[s.jsxs("div", {
             children:[s.jsxs("h2", {
-              className:"card-title", children:[s.jsx(wv, {size:18,className:"text-amber"}), "League Standings & Power"]
+              className:"card-title", children:[s.jsx(wv, {size:18,className:"text-amber"}), "League Power Rankings"]
             }),
             s.jsx("p", {
-              className:"card-subtitle", children:"Edit W-L-T inline; Power updates live from MLB stats"
+              className:"card-subtitle", children:"Live team power rankings updated from MLB stats & 2027 projections"
             })]
           }),
           s.jsxs("button", {
@@ -2030,38 +2136,26 @@ function Jv() {
           })]
         }),
         s.jsx("div", {
-          className:"table-wrapper", tabIndex:0, role:"region", "aria-label":"League standings", children:s.jsxs("table", {
+          className:"table-wrapper", tabIndex:0, role:"region", "aria-label":"League power rankings", children:s.jsxs("table", {
             className:"data-table", children:[s.jsx("thead", {
               children:s.jsxs("tr", {
                 children:[s.jsx("th", {children:"Team"}),
                 s.jsx("th", {children:"Players"}),
-                s.jsx("th", {children:"W"}),
-                s.jsx("th", {children:"L"}),
                 s.jsx("th", {children:"Power"})]
               })
             }),
             s.jsx("tbody", {
-              children:y.teams.map(z=> {
+              children:[...y.teams].sort((a, b)=>(T.get(b.id)?.totalValue??0)-(T.get(a.id)?.totalValue??0)).map((z, idx)=> {
                 const X=T.get(z.id);
                 return s.jsxs("tr", {
                   children:[s.jsx("th", {
                     children:s.jsxs("span", {
-                      style:{display:"inline-flex",alignItems:"center",gap:"0.35rem"}, children:[z.name, z.isUser&&s.jsx("span", {className:"badge badge-green",children:"YOU"})]
+                      style:{display:"inline-flex",alignItems:"center",gap:"0.35rem"}, children:[s.jsxs("span", {className:"muted tabular",style:{fontSize:"0.75rem",fontWeight:700},children:["#",idx+1]}), z.name, z.isUser&&s.jsx("span", {className:"badge badge-green",children:"YOU"})]
                     })
                   }),
                   s.jsx("td", {className:"tabular muted",children:z.roster.length}),
                   s.jsx("td", {
-                    children:s.jsx("input", {
-                      type:"number", className:"input tabular", style:{width:56,padding:"0.2rem 0.4rem"}, min:0, "aria-label":`${z.name} wins`, value:z.wins, onChange:ee=>h(z.id, {wins:Math.max(0,Number(ee.target.value)||0)})
-                    })
-                  }),
-                  s.jsx("td", {
-                    children:s.jsx("input", {
-                      type:"number", className:"input tabular", style:{width:56,padding:"0.2rem 0.4rem"}, min:0, "aria-label":`${z.name} losses`, value:z.losses, onChange:ee=>h(z.id, {losses:Math.max(0,Number(ee.target.value)||0)})
-                    })
-                  }),
-                  s.jsx("td", {
-                    className:"tabular", style:{fontWeight:700}, children:X?.totalValue??0
+                    className:"tabular", style:{fontWeight:800}, children:X?.totalValue??0
                   })]
                 }, z.id)
               })
@@ -2855,9 +2949,10 @@ function t1() {
                   className:"badge badge-purple", children:["PROS #", k.player.prospectRank, " • ", k.player.prospectFv, " FV"]
                 }), k.player.dynastyScore&&s.jsxs("span", {className:"badge badge-amber tabular",children:["Dynasty ",k.player.dynastyScore]}), k.player.grades&&s.jsx("span", {
                   className:`badge ${signalBadgeClass(k.player.grades.signal)}`, children:k.player.grades.signal
-                }), k.player.grades&&s.jsxs("span", {
-                  className:"badge badge-neutral tabular", title:`Current ${k.player.grades.currentGrade} vs Expected ${k.player.grades.expectedGrade}`, children:[k.player.grades.currentGrade,"→",k.player.grades.expectedGrade," • Flr ",k.player.grades.floorGrade,"/Ceil ",k.player.grades.ceilingGrade]
                 })]
+              }),
+              k.player.grades&&s.jsx("div", {
+                style:{marginTop:"0.3rem"}, children:s.jsx(PlayerGradeStrip, {grades:k.player.grades})
               }),
               s.jsxs("div", {
                 className:"kpi-sub", style:{marginTop:"0.2rem"}, children:["MLB Rank #", k.evaluation.impliedRank, " •", " ", k.player.isPitcher&&!k.player.isHitter?`${k.player.volume.ip.toFixed(1)} IP (${k.player.volume.gp} G)`:`${k.player.volume.pa} PA (${k.player.volume.gp} G)`]
@@ -4792,8 +4887,8 @@ function y1() {
                 ]
               }),
               p.grades&&s.jsxs("div", {
-                style:{display:"flex",alignItems:"center",justifyContent:"space-between",gap:"0.4rem",fontSize:"0.76rem"}, className:"tabular", children:[
-                  s.jsxs("span", {className:"muted",children:["Flr ", s.jsx("strong", {children:`${p.grades.floorGrade} (${p.grades.floor2080})`}), " → Ceil ", s.jsx("strong", {className:"text-green",children:`${p.grades.ceilingGrade} (${p.grades.ceiling2080})`})]}),
+                style:{display:"flex",alignItems:"center",justifyContent:"space-between",gap:"0.4rem",flexWrap:"wrap"}, children:[
+                  s.jsx(PlayerGradeStrip, {grades:p.grades,show2080:!0}),
                   s.jsx("span", {className:`badge ${signalBadgeClass(p.grades.signal)}`,children:p.grades.signal})
                 ]
               }),
@@ -5088,15 +5183,15 @@ function b1() {
                       }),
                       s.jsxs("div", {
                         style:{textAlign:"right",flexShrink:0}, children:[
-                          s.jsx("span", {className:`badge ${(ev?.compositeScore??50)>=82?"badge-green":(ev?.compositeScore??50)>=65?"badge-sky":"badge-neutral"} tabular`,children:`Val ${ev?.compositeScore??"—"}`}),
-                          p.grades&&s.jsxs("div", {
-                            style:{marginTop:"0.2rem",display:"flex",alignItems:"center",justifyContent:"flex-end",gap:"0.25rem"}, children:[
-                              s.jsxs("span", {className:"kpi-sub tabular",style:{fontWeight:700},children:[p.grades.currentGrade,"→",p.grades.expectedGrade]}),
-                              p.grades.signal!=="Earned"&&s.jsx("span", {className:`badge ${signalBadgeClass(p.grades.signal)}`,style:{fontSize:"0.62rem",padding:"0.04rem 0.3rem"},children:p.grades.signal==="Buy Low"?"BL":"SH"})
-                            ]
-                          })
+                          s.jsx("span", {className:`badge ${(ev?.compositeScore??50)>=82?"badge-green":(ev?.compositeScore??50)>=65?"badge-sky":"badge-neutral"} tabular`,children:`Val ${ev?.compositeScore??"—"}`})
                         ]
                       })
+                    ]
+                  }),
+                  p.grades&&s.jsxs("div", {
+                    style:{display:"flex",alignItems:"center",justifyContent:"space-between",gap:"0.4rem",flexWrap:"wrap"}, children:[
+                      s.jsx(PlayerGradeStrip, {grades:p.grades}),
+                      s.jsx("span", {className:`badge ${signalBadgeClass(p.grades.signal)}`,children:p.grades.signal})
                     ]
                   }),
                   s.jsx("div", {
