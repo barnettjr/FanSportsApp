@@ -1,5 +1,5 @@
 /**
- * RosterIQ Application & UI Views (v2.9.6 • 2026-12-26)
+ * RosterIQ Application & UI Views (v2.9.7 • 2026-12-31)
  * ---------------------------------------------------------------------------
  * - AppProvider context with newest-wins Auto-Sync (load, focus, edits/notes, pagehide)
  * - Responsive desktop sidebar & touch-friendly mobile navigation shell
@@ -50,7 +50,7 @@ import {
   Yv,
   Dn,
   Vv
-} from "./vendor.js?v=2.9.6";
+} from "./vendor.js?v=2.9.7";
 
 import {
   APP_VERSION,
@@ -133,7 +133,7 @@ import {
   Yp,
   Gp,
   kp
-} from "./engine.js?v=2.9.6";
+} from "./engine.js?v=2.9.7";
 
 import {
   gradeMetric,
@@ -141,7 +141,7 @@ import {
   getProspectScoutReport,
   fetchPlayerDeepIntel,
   getResearchLinks
-} from "./analytics.js?v=2.9.6";
+} from "./analytics.js?v=2.9.7";
 
 const sy=L.createContext(null);
 function Vp({children:o}) {
@@ -258,6 +258,40 @@ function Vp({children:o}) {
       window.removeEventListener("pagehide", onPageHide);
     };
   }, [g.clientId, g.autoSync, runAutoSyncNow]);
+  const [pwaPrompt, setPwaPrompt]=L.useState(null);
+  const [isStandalonePwa, setIsStandalonePwa]=L.useState(()=>typeof window!=="undefined"&&!!(window.matchMedia?.("(display-mode: standalone)")?.matches||window.navigator?.standalone));
+  L.useEffect(()=>{
+    if(typeof window==="undefined")return;
+    if("serviceWorker"in navigator) {
+      navigator.serviceWorker.register("./sw.js", { scope: "./" }).catch(()=>{});
+    }
+    const onBeforeInstall=e=>{
+      e.preventDefault();
+      setPwaPrompt(e);
+    };
+    const onInstalled=()=>{
+      setPwaPrompt(null);
+      setIsStandalonePwa(!0);
+      j("RosterIQ installed as an app!");
+    };
+    window.addEventListener("beforeinstallprompt", onBeforeInstall);
+    window.addEventListener("appinstalled", onInstalled);
+    return ()=>{
+      window.removeEventListener("beforeinstallprompt", onBeforeInstall);
+      window.removeEventListener("appinstalled", onInstalled);
+    };
+  }, []);
+  const installPwa=L.useCallback(async ()=>{
+    if(!pwaPrompt)return;
+    try {
+      await pwaPrompt.prompt();
+      const choice=await pwaPrompt.userChoice;
+      if(choice?.outcome==="accepted") {
+        setPwaPrompt(null);
+        setIsStandalonePwa(!0);
+      }
+    } catch {}
+  }, [pwaPrompt]);
   const [fpApiBusy, setFpApiBusy]=L.useState(!1);
   const fpApiKey=(A.fantasyProsApiKey||loadFpApiKey()||"").trim();
   const fpProxyUrl=(A.fantasyProsProxyUrl||loadFpProxyUrl()||"").trim();
@@ -626,7 +660,7 @@ function Vp({children:o}) {
         ...K, yahooPositions: {
           ...(K.yahooPositions||{}), ...mapObj
         }
-      })), setCustomEcr:data=>_(K=>({...K,customEcr:data})), clearCustomEcr:()=>_(K=>{const nx={...K};delete nx.customEcr;return nx}), fpApiKey, fpProxyUrl, fpApiBusy, effectiveMarketData, syncFantasyProsApi, clearFantasyProsApiKey, isLoadingMlb:r, mlbError:T, refreshMlbStats:Z, league:A, userTeam:Se, enabledCategories:ye, playerEvals:tt, teamProfiles:Q, fantasySchedule, selectedWeek, setWeekDates, resetWeekDates, liveMatchup:v, isLoadingMatchupRange:ue, refreshMatchupRangeStats:ce, activeTab:z, setActiveTab:X, rosterSubDefault, setRosterSubDefault, inspectedPlayer:ee, setInspectedPlayer:he, isDriveModalOpen:be, setDriveModalOpen:xe, isArchiveModalOpen, setArchiveModalOpen, updateLeagueMeta:I, updateActiveMatchup:fe, addTeam:ht, renameTeam:Yt, updateTeamRecord:Ct, setUserTeamId:ft, deleteTeam:nt, assignPlayerToTeam:Le, bulkImportPlayers:Rt, swapWaiverPlayer:ml, executeTradeShift:Gt, updateKeeperRules:R, updateRosterEntryMeta:pe, applyKeeperSelectionIds:qe, getPlayerNote:He, upsertPlayerNote:dt, deletePlayerNote:On, clearAllPlayerNotes, addLeagueNote:Li, deleteLeagueNote:hl, clearAllLeagueNotes, isWatchlisted:Rn, toggleWatchlist:Bn, clearAllWatchlist, clearAllNotesAndWatchlist, archiveAndRolloverSeason, restoreSeasonArchive, deleteSeasonArchive, saveTradeScenario:vu, deleteTradeScenario:qi, replaceLeagueState:wn, driveConfig:g, updateDriveConfig:ae, isDriveBusy:h, driveSignedIn:w, syncStatus, notice:U, errorMsg:O, clearMessages:Un, syncSmartDrive, syncSaveToDrive:Ee, syncLoadFromDrive:P, disconnectDrive:je, pendingTradeDraft:Be, setPendingTradeDraft:oe
+      })), setCustomEcr:data=>_(K=>({...K,customEcr:data})), clearCustomEcr:()=>_(K=>{const nx={...K};delete nx.customEcr;return nx}), canInstallPwa:!!pwaPrompt&&!isStandalonePwa, installPwa, fpApiKey, fpProxyUrl, fpApiBusy, effectiveMarketData, syncFantasyProsApi, clearFantasyProsApiKey, isLoadingMlb:r, mlbError:T, refreshMlbStats:Z, league:A, userTeam:Se, enabledCategories:ye, playerEvals:tt, teamProfiles:Q, fantasySchedule, selectedWeek, setWeekDates, resetWeekDates, liveMatchup:v, isLoadingMatchupRange:ue, refreshMatchupRangeStats:ce, activeTab:z, setActiveTab:X, rosterSubDefault, setRosterSubDefault, inspectedPlayer:ee, setInspectedPlayer:he, isDriveModalOpen:be, setDriveModalOpen:xe, isArchiveModalOpen, setArchiveModalOpen, updateLeagueMeta:I, updateActiveMatchup:fe, addTeam:ht, renameTeam:Yt, updateTeamRecord:Ct, setUserTeamId:ft, deleteTeam:nt, assignPlayerToTeam:Le, bulkImportPlayers:Rt, swapWaiverPlayer:ml, executeTradeShift:Gt, updateKeeperRules:R, updateRosterEntryMeta:pe, applyKeeperSelectionIds:qe, getPlayerNote:He, upsertPlayerNote:dt, deletePlayerNote:On, clearAllPlayerNotes, addLeagueNote:Li, deleteLeagueNote:hl, clearAllLeagueNotes, isWatchlisted:Rn, toggleWatchlist:Bn, clearAllWatchlist, clearAllNotesAndWatchlist, archiveAndRolloverSeason, restoreSeasonArchive, deleteSeasonArchive, saveTradeScenario:vu, deleteTradeScenario:qi, replaceLeagueState:wn, driveConfig:g, updateDriveConfig:ae, isDriveBusy:h, driveSignedIn:w, syncStatus, notice:U, errorMsg:O, clearMessages:Un, syncSmartDrive, syncSaveToDrive:Ee, syncLoadFromDrive:P, disconnectDrive:je, pendingTradeDraft:Be, setPendingTradeDraft:oe
     }, children:o
   })
 }
@@ -1128,7 +1162,7 @@ function Xh({size:o=36}) {
 }
 function Qv({children:o}) {
   const {
-    mlbDb:y, mlbPlayers:f, isLoadingMlb:r, mlbError:S, refreshMlbStats:T, league:B, activeTab:A, setActiveTab:_, driveConfig:g, driveSignedIn:d, syncStatus, syncSmartDrive, isDriveBusy, setDriveModalOpen:h, setArchiveModalOpen, notice:p, errorMsg:w, clearMessages:H, statMode, setStatMode
+    mlbDb:y, mlbPlayers:f, isLoadingMlb:r, mlbError:S, refreshMlbStats:T, league:B, activeTab:A, setActiveTab:_, driveConfig:g, driveSignedIn:d, syncStatus, syncSmartDrive, isDriveBusy, setDriveModalOpen:h, setArchiveModalOpen, canInstallPwa, installPwa, notice:p, errorMsg:w, clearMessages:H, statMode, setStatMode
   }
   =zl(), isMobile=useIsMobile(), [moreOpen, setMoreOpen]=L.useState(!1), U=new Date().getFullYear(), j=[U, U-1, U-2];
   const pinnedTabs=Zh.filter(t=>MOBILE_PINNED_IDS.includes(t.id));
@@ -1161,6 +1195,12 @@ function Qv({children:o}) {
             style:{display:"inline-flex",alignItems:"center",gap:"0.45rem"}, children:[s.jsx(oy, {size:16,className:"text-purple"}), "Yahoo Fantasy League"]
           }),
           s.jsx("span", {className:"badge badge-purple",children:"Open ↗"})]
+        }),
+        canInstallPwa&&s.jsxs("button", {
+          type:"button", className:"btn btn-primary", style:{justifyContent:"space-between"}, onClick:()=>void installPwa(), children:[s.jsxs("span", {
+            style:{display:"inline-flex",alignItems:"center",gap:"0.45rem"}, children:[s.jsx(fv, {size:16}), "Install RosterIQ App"]
+          }),
+          s.jsx("span", {className:"badge badge-neutral",children:"PWA"})]
         }),
         s.jsxs("button", {
           type:"button", className:"btn btn-secondary", style:{justifyContent:"space-between"}, onClick:()=>setArchiveModalOpen(!0), children:[s.jsxs("span", {
@@ -1208,7 +1248,10 @@ function Qv({children:o}) {
           })]
         }),
         s.jsxs("div", {
-          className:"top-bar-actions", children:[!isMobile&&s.jsxs("button", {
+          className:"top-bar-actions", children:[canInstallPwa&&s.jsxs("button", {
+            type:"button", className:"btn btn-primary btn-sm", onClick:()=>void installPwa(), "aria-label":"Install RosterIQ app", title:"Install RosterIQ to your home screen", children:[s.jsx(fv, {size:15}),
+            s.jsx("span", {children:"Install"})]
+          }), !isMobile&&s.jsxs("button", {
             type:"button", className:"btn btn-secondary btn-sm", onClick:()=>void T(y?.season), disabled:r, "aria-label":"Refresh live MLB stats and FantasyPros ECR", title:"Pull latest live MLB stats, FantasyPros ECR/ADP/Dynasty, and FanGraphs projections", children:[s.jsx(Sv, {size:15,className:r?"spin":""}),
             s.jsx("span", {className:"top-bar-refresh-label",children:r?"Loading…":"Refresh Live"})]
           }),
@@ -1274,6 +1317,17 @@ function Qv({children:o}) {
                 ]
               }, O.id);
             })
+          }),
+          canInstallPwa&&s.jsxs("button", {
+            type:"button", className:"m-player-card", style:{flexDirection:"row",alignItems:"center",justifyContent:"space-between",textAlign:"left",borderColor:"color-mix(in srgb, var(--accent) 55%, var(--border))"}, onClick:()=>{setMoreOpen(!1);void installPwa()}, children:[
+              s.jsxs("div", {
+                children:[
+                  s.jsx("div", {style:{fontWeight:700,fontSize:"0.86rem"},children:"Install RosterIQ App"}),
+                  s.jsx("div", {className:"kpi-sub",children:"Add standalone icon to your Android home screen"})
+                ]
+              }),
+              s.jsxs("span", {className:"badge badge-green",children:[s.jsx(fv, {size:13}), " Install"]})
+            ]
           }),
           yahooUrl&&s.jsxs("a", {
             href:yahooUrl, target:"_blank", rel:"noreferrer", className:"m-player-card", style:{flexDirection:"row",alignItems:"center",justifyContent:"space-between",textDecoration:"none",color:"inherit"}, children:[
@@ -2627,7 +2681,18 @@ function Jv() {
             s.jsx("input", {
               type:"text", className:"input tabular", placeholder:"e.g. 12345", value:y.yahooLeagueId??"", onChange:z=>g({yahooLeagueId:z.target.value})
             }),
-            yahooUrl&&s.jsxs("a", {
+            canInstallPwa&&s.jsxs("button", {
+            type:"button", className:"m-player-card", style:{flexDirection:"row",alignItems:"center",justifyContent:"space-between",textAlign:"left",borderColor:"color-mix(in srgb, var(--accent) 55%, var(--border))"}, onClick:()=>{setMoreOpen(!1);void installPwa()}, children:[
+              s.jsxs("div", {
+                children:[
+                  s.jsx("div", {style:{fontWeight:700,fontSize:"0.86rem"},children:"Install RosterIQ App"}),
+                  s.jsx("div", {className:"kpi-sub",children:"Add standalone icon to your Android home screen"})
+                ]
+              }),
+              s.jsxs("span", {className:"badge badge-green",children:[s.jsx(fv, {size:13}), " Install"]})
+            ]
+          }),
+          yahooUrl&&s.jsxs("a", {
               href:yahooUrl, target:"_blank", rel:"noreferrer", style:{fontSize:"0.74rem",color:"var(--sky)",display:"inline-flex",alignItems:"center",gap:"0.25rem",marginTop:"0.15rem"}, children:[s.jsx(oy, {size:12}), " Test link: ", yahooUrl.replace(/^https?:\/\//, "")]
             })]
           })]

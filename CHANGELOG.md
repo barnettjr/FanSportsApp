@@ -1,5 +1,12 @@
 # RosterIQ Changelog
 
+## v2.9.7 — 2026-12-31
+- **Android & iOS Installable PWA Support:**
+  - Added W3C Web App Manifest ([manifest.webmanifest](manifest.webmanifest)) with relative GitHub Pages scope (`./`), `standalone` display mode, and separate `any` and `maskable` icons.
+  - Generated real raster PNG icons (`icons/icon-192.png`, `icons/icon-512.png`, `icons/icon-maskable-192.png`, `icons/icon-maskable-512.png`, and `icons/apple-touch-icon-180.png`) required by Android Chrome's **Install app** prompt and iOS Home Screen.
+  - Added a network-first, same-origin Service Worker ([sw.js](sw.js)) registered on load so updates always load fresh when online while satisfying full PWA installability criteria (never intercepting Google OAuth/Drive or external APIs).
+  - Added a 1-tap **Install** button (`beforeinstallprompt`) in the Top Bar, Mobile **More** sheet, and Desktop Sidebar whenever Chrome/Edge offers installation.
+
 ## v2.9.6 — 2026-12-26
 - **Full-Board FantasyPros Sync (500+ Players) + Authenticated API v2 Merge:**
   - Discovered that FantasyPros's free Public API tier caps responses to top 10 players per request (`{ ecr: 20, dynastyEcr: 10, projections: 20 }`) while FantasyPros web pages return full 500–800+ player boards from GitHub Actions with HTTP 200.
