@@ -1,5 +1,14 @@
 # RosterIQ Changelog
 
+## v2.9.8 — 2027-01-01
+- **Fixed Disappearing 2027 Signings & Draft Cheat Sheet Gaps (New Year Rollover Fix):**
+  - Fixed a New Year's Day rollover bug in `xp()` where falling back from 2027 to 2026 MLB stats discarded the **2027 MLB 40-man roster directory**, dropping newly signed international players (such as **Teruaki Sato**) and newly promoted 2027 rookies. RosterIQ now merges the current-year (`2027`) MLB 40-man roster directory on top of the stats season (also updating offseason team changes!).
+  - Added a FantasyPros ranked-player safety net inside `enrichMlbWithProspectsAndDynasty()` so any player ranked in FantasyPros 2027 ECR/Dynasty with projections (like Teruaki Sato, Munetaka Murakami, etc.) is guaranteed to remain in the player pool even before MLB adds them to a 40-man roster.
+  - Added name fallback resolution and visible unavailable-player rows in **My Custom Cheat Sheet** so missing IDs never create invisible rank gaps (`1, 3, 4`).
+  - Added an ADP sanity guard (`>= 20` named entries & outlier check) so incomplete 1-row preseason ADP tables never assign bogus ADP values (e.g., `729.5` on Shohei Ohtani).
+- **Printable Draft-Day Cheat Sheet & Position Boards:**
+  - Added **Print Sheet** (in **My 2027 Custom Cheat Sheet**) and **Print Boards** (in **Position Boards**) generating ink-friendly, black-on-white landscape draft-day sheets (Print or Save as PDF) with checkoff boxes (`☐`), your Post-Keeper Positional Needs & Weak Categories summary, custom tiers/notes, `KEPT` strikethroughs, and 2027 projections.
+
 ## v2.9.7 — 2026-12-31
 - **Android & iOS Installable PWA Support:**
   - Added W3C Web App Manifest ([manifest.webmanifest](manifest.webmanifest)) with relative GitHub Pages scope (`./`), `standalone` display mode, and separate `any` and `maskable` icons.

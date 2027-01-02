@@ -1,5 +1,5 @@
 /**
- * RosterIQ Application & UI Views (v2.9.7 • 2026-12-31)
+ * RosterIQ Application & UI Views (v2.9.8 • 2027-01-01)
  * ---------------------------------------------------------------------------
  * - AppProvider context with newest-wins Auto-Sync (load, focus, edits/notes, pagehide)
  * - Responsive desktop sidebar & touch-friendly mobile navigation shell
@@ -50,7 +50,7 @@ import {
   Yv,
   Dn,
   Vv
-} from "./vendor.js?v=2.9.7";
+} from "./vendor.js?v=2.9.8";
 
 import {
   APP_VERSION,
@@ -133,7 +133,7 @@ import {
   Yp,
   Gp,
   kp
-} from "./engine.js?v=2.9.7";
+} from "./engine.js?v=2.9.8";
 
 import {
   gradeMetric,
@@ -141,7 +141,7 @@ import {
   getProspectScoutReport,
   fetchPlayerDeepIntel,
   getResearchLinks
-} from "./analytics.js?v=2.9.7";
+} from "./analytics.js?v=2.9.8";
 
 const sy=L.createContext(null);
 function Vp({children:o}) {
@@ -4763,6 +4763,82 @@ function i1() {
     })]
   })
 }
+function escPrintHtml(str) {
+  return String(str ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+function printDraftDocument(docTitle, bodyHtml, landscape = !1) {
+  const fullHtml = `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>${escPrintHtml(docTitle)}</title>
+<style>
+  @page { size: ${landscape ? "landscape" : "portrait"}; margin: 0.42in; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; color: #0f172a; background: #ffffff; font-size: 11px; line-height: 1.32; }
+  .print-head { display: flex; justify-content: space-between; align-items: flex-end; border-bottom: 2px solid #0f172a; padding-bottom: 6px; margin-bottom: 8px; gap: 12px; }
+  .print-head h1 { margin: 0; font-size: 16px; font-weight: 800; letter-spacing: -0.01em; }
+  .print-meta { font-size: 10px; color: #475569; margin-top: 2px; }
+  .needs-bar { background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 5px; padding: 5px 8px; margin-bottom: 10px; font-size: 10px; display: flex; flex-wrap: wrap; gap: 12px; }
+  .needs-bar strong { color: #0f172a; }
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  thead { display: table-header-group; }
+  th { background: #f1f5f9; border-bottom: 1.5px solid #94a3b8; text-align: left; padding: 4px 5px; font-size: 9.5px; text-transform: uppercase; letter-spacing: 0.03em; color: #334155; }
+  td { border-bottom: 1px solid #e2e8f0; padding: 4px 5px; vertical-align: middle; }
+  tr { break-inside: avoid; page-break-inside: avoid; }
+  tr.is-kept td { color: #64748b; text-decoration: line-through; background: #f8fafc; }
+  .chk { display: inline-block; width: 11px; height: 11px; border: 1.4px solid #334155; border-radius: 2px; vertical-align: middle; }
+  .tag { display: inline-block; padding: 1px 4px; border-radius: 3px; font-size: 8.5px; font-weight: 700; border: 1px solid #cbd5e1; background: #f8fafc; color: #1e293b; }
+  .tag-tier { background: #fef3c7; border-color: #f59e0b; color: #92400e; }
+  .tag-kept { background: #ede9fe; border-color: #8b5cf6; color: #5b21b6; text-decoration: none; }
+  .tag-mine { background: #dcfce7; border-color: #22c55e; color: #166534; }
+  .board-grid { display: grid; grid-template-columns: repeat(${landscape ? 2 : 1}, minmax(0, 1fr)); gap: 10px; align-items: start; }
+  .board-card { border: 1px solid #94a3b8; border-radius: 6px; padding: 6px 8px; break-inside: avoid; page-break-inside: avoid; }
+  .board-title { font-size: 12px; font-weight: 800; border-bottom: 1.5px solid #0f172a; padding-bottom: 3px; margin: 0 0 5px; display: flex; justify-content: space-between; align-items: baseline; }
+  .board-title span { font-size: 9.5px; font-weight: 600; color: #475569; }
+  .board-card table td { padding: 2.5px 4px; font-size: 9.8px; }
+  .board-card table th { padding: 2.5px 4px; font-size: 8.5px; }
+  .muted { color: #64748b; }
+  .num { text-align: right; white-space: nowrap; }
+  @media print { body { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }
+</style>
+</head>
+<body>${bodyHtml}</body>
+</html>`;
+  try {
+    const iframe = document.createElement("iframe");
+    iframe.style.position = "fixed";
+    iframe.style.right = "0";
+    iframe.style.bottom = "0";
+    iframe.style.width = "0";
+    iframe.style.height = "0";
+    iframe.style.border = "0";
+    iframe.setAttribute("aria-hidden", "true");
+    document.body.appendChild(iframe);
+    const doc = iframe.contentWindow?.document;
+    if (!doc) throw new Error("iframe unavailable");
+    doc.open();
+    doc.write(fullHtml);
+    doc.close();
+    const cleanup = () => { setTimeout(() => { try { iframe.remove(); } catch {} }, 1500); };
+    setTimeout(() => {
+      try {
+        iframe.contentWindow.focus();
+        iframe.contentWindow.print();
+      } finally {
+        cleanup();
+      }
+    }, 120);
+  } catch {
+    const w = window.open("", "_blank");
+    if (w) {
+      w.document.open();
+      w.document.write(fullHtml);
+      w.document.close();
+      setTimeout(() => { w.focus(); w.print(); }, 180);
+    }
+  }
+}
 function parseYahooPositionsText(rawText, players) {
   const norm=s=>s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ").trim();
   const byName=new Map;
@@ -4833,11 +4909,26 @@ function d1() {
   const cheatSheet=Array.isArray(dp.cheatSheet)?dp.cheatSheet:[];
   const numTeams=Math.max(8, f.teams.length||12);
   const otherTeams=L.useMemo(()=>f.teams.filter(t=>!t.isUser), [f.teams]);
+  const playersByNormName=L.useMemo(()=> {
+    const m=new Map;
+    for(const pl of o)m.set(mu(pl.name), pl);
+    return m;
+  }, [o]);
+  const resolveCheatPlayer=L.useCallback(item=> {
+    const direct=y.get(item.playerId);
+    if(direct)return direct;
+    if(item.name)return playersByNormName.get(mu(item.name))||null;
+    return null;
+  }, [y, playersByNormName]);
   const cheatRankMap=L.useMemo(()=> {
     const m=new Map;
-    cheatSheet.forEach((item, idx)=>m.set(item.playerId, idx+1));
+    cheatSheet.forEach((item, idx)=> {
+      m.set(item.playerId, idx+1);
+      const resolved=resolveCheatPlayer(item);
+      if(resolved&&!m.has(resolved.id))m.set(resolved.id, idx+1);
+    });
     return m;
-  }, [cheatSheet]);
+  }, [cheatSheet, resolveCheatPlayer]);
   const kr=f.keeperRules|| {
     mode:"flat_count", roundPenalty:1, undraftedRound:12
   };
@@ -4920,10 +5011,11 @@ function d1() {
       setMsg(`${y.get(pid)?.name||"Player"} is already #${cheatRankMap.get(pid)} on your Cheat Sheet.`);
       return
     }
+    const pl=y.get(pid);
     A(prev=>({
-      ...prev, cheatSheet:[...(prev.cheatSheet||[]), {playerId:pid,tier:"",note:""}]
+      ...prev, cheatSheet:[...(prev.cheatSheet||[]), {playerId:pid,name:pl?.name||"",positions:pl?.positions||[],proTeam:pl?.proTeam||"",tier:"",note:""}]
     }));
-    setMsg(`Added ${y.get(pid)?.name||"player"} to your 2027 Cheat Sheet (#${cheatSheet.length+1}).`);
+    setMsg(`Added ${pl?.name||"player"} to your 2027 Cheat Sheet (#${cheatSheet.length+1}).`);
   };
   const removeFromCheatSheet=pid=> {
     A(prev=>({...prev,cheatSheet:(prev.cheatSheet||[]).filter(x=>x.playerId!==pid)}));
@@ -4948,7 +5040,7 @@ function d1() {
     const avail=o.filter(p=>!leagueKeepers.has(p.id)).sort((a, b)=>(a.adpRank||9999)-(b.adpRank||9999)).slice(0, 50);
     A(prev=> {
       const existing=new Set((prev.cheatSheet||[]).map(x=>x.playerId));
-      const added=avail.filter(p=>!existing.has(p.id)).map((p, i)=>({playerId:p.id,tier:i<10?"Tier 1":i<22?"Tier 2":i<36?"Tier 3":"Tier 4",note:""}));
+      const added=avail.filter(p=>!existing.has(p.id)).map((p, i)=>({playerId:p.id,name:p.name,positions:p.positions,proTeam:p.proTeam,tier:i<10?"Tier 1":i<22?"Tier 2":i<36?"Tier 3":"Tier 4",note:""}));
       return{...prev,cheatSheet:[...(prev.cheatSheet||[]),...added]};
     });
     setMsg("Added top 50 available players (by 2027 ADP) to your Cheat Sheet.");
@@ -4960,14 +5052,14 @@ function d1() {
       return
     }
     A(prev=>({
-      ...prev, cheatSheet:[...(prev.cheatSheet||[]), ...toAdd.map(id=>({playerId:id,tier:"Target",note:""}))]
+      ...prev, cheatSheet:[...(prev.cheatSheet||[]), ...toAdd.map(id=>{const pl=y.get(id);return{playerId:id,name:pl?.name||"",positions:pl?.positions||[],proTeam:pl?.proTeam||"",tier:"Target",note:""}})]
     }));
     setMsg(`Imported ${toAdd.length} starred target${toAdd.length>1?"s":""} to your Cheat Sheet.`);
   };
   const copyCheatSheetText=async()=> {
     const lines=cheatSheet.map((item, i)=> {
-      const p=y.get(item.playerId);
-      if(!p)return null;
+      const p=resolveCheatPlayer(item);
+      if(!p)return item.name?`${i+1}. ${item.name} (Unavailable)`:null;
       const kept=leagueKeepers.get(p.id);
       return`${i+1}. ${p.name} (${p.positions.join("/")}, ${p.proTeam}) — ADP ${p.adp}${item.tier?` [${item.tier}]`:""}${kept?` [KEPT: ${kept.teamName}]`:""}${item.note?` — ${item.note}`:""}`;
     }).filter(Boolean).join("\n");
@@ -4978,6 +5070,106 @@ function d1() {
     }catch {
       setMsg("Could not access clipboard.")
     }
+  };
+  const buildNeedsPrintStrip=()=> {
+    if(myKeeperPlayers.length===0)return "";
+    const openPos=myKeeperAnalysis.posCoverage.filter(x=>x.missing>0).map(x=>`${x.pos} (${x.missing})`).join(", ");
+    const weak=myKeeperAnalysis.weakCats.map(x=>`${x.cat.key}${x.rank?` (#${x.rank}/${x.rankTotal})`:""}`).join(", ");
+    const strong=myKeeperAnalysis.strongCats.map(x=>`${x.cat.key}${x.rank?` (#${x.rank}/${x.rankTotal})`:""}`).join(", ");
+    return `<div class="needs-bar">
+      <div><strong>My Keepers (${myKeeperPlayers.length}):</strong> ${escPrintHtml(myKeeperPlayers.map(p=>p.name).join(", "))}</div>
+      ${openPos?`<div><strong>Open Starting Slots:</strong> ${escPrintHtml(openPos)}</div>`:""}
+      ${weak?`<div><strong>Draft Needs:</strong> ${escPrintHtml(weak)}</div>`:""}
+      ${strong?`<div><strong>Strong Cats:</strong> ${escPrintHtml(strong)}</div>`:""}
+    </div>`;
+  };
+  const printCheatSheet=()=> {
+    const rowsHtml=cheatSheet.map((item, idx)=> {
+      const p=resolveCheatPlayer(item);
+      const myRk=idx+1;
+      if(!p) {
+        if(csPos!=="ALL")return "";
+        return `<tr><td><span class="chk"></span></td><td class="num"><strong>${myRk}</strong></td><td>${escPrintHtml(item.name||`Player #${item.playerId}`)} <span class="muted">(Not in pool)</span></td><td>${escPrintHtml((item.positions||[]).join("/")||"—")}</td><td>${escPrintHtml(item.proTeam||"—")}</td><td>${item.tier?`<span class="tag tag-tier">${escPrintHtml(item.tier)}</span>`:""}</td><td class="num">—</td><td class="num">—</td><td class="num">—</td><td class="num">—</td><td class="muted">—</td><td>—</td><td>${escPrintHtml(item.note||"")}</td></tr>`;
+      }
+      if(csPos!=="ALL"&&!p.positions.includes(csPos))return "";
+      const keptInfo=leagueKeepers.get(p.id);
+      if(csHideOff&&keptInfo)return "";
+      const adjRk=adjRankMap.get(p.id);
+      return `<tr class="${keptInfo?"is-kept":""}">
+        <td><span class="chk"></span></td>
+        <td class="num"><strong>${myRk}</strong></td>
+        <td><strong>${escPrintHtml(p.name)}</strong>${p.isProspect&&p.prospectRank?` <span class="tag">PROS #${p.prospectRank}</span>`:""}</td>
+        <td>${escPrintHtml(p.positions.join("/"))}</td>
+        <td>${escPrintHtml(p.proTeam)}</td>
+        <td>${item.tier?`<span class="tag tag-tier">${escPrintHtml(item.tier)}</span>`:""}</td>
+        <td class="num">#${p.ecrRank??"—"}</td>
+        <td class="num">${p.adp??"—"}</td>
+        <td class="num">${adjRk?`#${adjRk} (Rd ${estRound(adjRk)})`:"—"}</td>
+        <td class="num">${p.dynastyScore??"—"}</td>
+        <td>${escPrintHtml(format2027Line(p))}</td>
+        <td>${keptInfo?`<span class="tag tag-kept">KEPT • ${escPrintHtml(keptInfo.teamName)}</span>`:`<span class="tag tag-mine">Avail</span>`}</td>
+        <td>${escPrintHtml(item.note||"")}</td>
+      </tr>`;
+    }).filter(Boolean).join("");
+    const body=`<div class="print-head">
+      <div>
+        <h1>${escPrintHtml(f.leagueName)} — 2027 Custom Draft Cheat Sheet</h1>
+        <div class="print-meta">Printed ${new Date().toLocaleDateString()} • Filter: ${escPrintHtml(csPos)}${csHideOff?" • Available Only":""} • ${leagueKeepers.size} League Keepers Tracked</div>
+      </div>
+      <div class="print-meta">RosterIQ v${APP_VERSION}</div>
+    </div>
+    ${buildNeedsPrintStrip()}
+    <table>
+      <thead><tr><th style="width:22px">✓</th><th class="num">My #</th><th>Player</th><th>Pos</th><th>Tm</th><th>Tier</th><th class="num">ECR</th><th class="num">ADP</th><th class="num">Avail (Rd)</th><th class="num">Dyn</th><th>2027 Projected Stats</th><th>Status</th><th>Notes</th></tr></thead>
+      <tbody>${rowsHtml||`<tr><td colspan="13" class="muted">No players match the current filter.</td></tr>`}</tbody>
+    </table>`;
+    printDraftDocument(`${f.leagueName} — 2027 Draft Cheat Sheet`, body, !0);
+  };
+  const printPositionBoards=()=> {
+    const groupsToPrint=posFilter==="ALL"?boardGroups:boardGroups.filter(x=>x.id===posFilter);
+    const limitPerGroup=posFilter==="ALL"?15:35;
+    const needle=q.trim().toLowerCase();
+    const cardsHtml=groupsToPrint.map(bg=> {
+      const list=o.filter(p=> {
+        if(hideKept&&leagueKeepers.has(p.id))return!1;
+        if(bg.id==="PROSPECTS"){if(!p.isProspect)return!1}
+        else if(!p.positions.includes(bg.id))return!1;
+        if(needle&&!p.name.toLowerCase().includes(needle)&&!p.proTeam.toLowerCase().includes(needle))return!1;
+        return!0;
+      });
+      const players=sortPlayers(list).slice(0, limitPerGroup);
+      const rows=players.map((p, idx)=> {
+        const keptInfo=leagueKeepers.get(p.id);
+        const csRk=cheatRankMap.get(p.id);
+        const adjRk=adjRankMap.get(p.id);
+        return `<tr class="${keptInfo?"is-kept":""}">
+          <td style="width:16px"><span class="chk"></span></td>
+          <td class="num muted">${bg.id==="PROSPECTS"?"#":escPrintHtml(bg.id)}${idx+1}</td>
+          <td><strong>${escPrintHtml(p.name)}</strong> <span class="muted">${escPrintHtml(p.proTeam)}</span>${p.positions.length>1?` <span class="tag">${escPrintHtml(p.positions.join("/"))}</span>`:""}${csRk?` <span class="tag tag-tier">★ #${csRk}</span>`:""}${keptInfo?` <span class="tag tag-kept">KEPT: ${escPrintHtml(keptInfo.teamName)}</span>`:""}</td>
+          <td class="num">#${p.ecrRank??"—"}</td>
+          <td class="num">${adjRk?`Rd ${estRound(adjRk)} (#${adjRk})`:(p.adp??"—")}</td>
+          <td class="muted">${escPrintHtml(format2027Line(p))}</td>
+        </tr>`;
+      }).join("");
+      return `<div class="board-card">
+        <div class="board-title">${escPrintHtml(bg.label)}<span>Top ${players.length}${hideKept?" Available":""}</span></div>
+        <table>
+          <thead><tr><th></th><th class="num">#</th><th>Player</th><th class="num">ECR</th><th class="num">${hideKept?"Avail Rd":"ADP"}</th><th>2027 Proj</th></tr></thead>
+          <tbody>${rows||`<tr><td colspan="6" class="muted">No players</td></tr>`}</tbody>
+        </table>
+      </div>`;
+    }).join("");
+    const sortLabel=sortBy==="adp"?"2027 ADP":sortBy==="cheatsheet"?"My Cheat Sheet":sortBy==="dynasty"?"Dynasty Value":"2027 Projections";
+    const body=`<div class="print-head">
+      <div>
+        <h1>${escPrintHtml(f.leagueName)} — 2027 Draft Position Target Boards</h1>
+        <div class="print-meta">Printed ${new Date().toLocaleDateString()} • Sorted by ${sortLabel} • ${posFilter==="ALL"?"All Positions":posFilter}${hideKept?" • League Keepers Hidden":""} • ${leagueKeepers.size} Keepers Tracked</div>
+      </div>
+      <div class="print-meta">RosterIQ v${APP_VERSION}</div>
+    </div>
+    ${buildNeedsPrintStrip()}
+    <div class="board-grid">${cardsHtml}</div>`;
+    printDraftDocument(`${f.leagueName} — 2027 Draft Position Boards`, body, !0);
   };
   const applyYahooPaste=()=> {
     const {
@@ -5229,6 +5421,8 @@ function d1() {
             }), cheatSheet.length>0&&s.jsxs("button", {
               type:"button", className:"btn btn-secondary btn-sm", onClick:()=>void copyCheatSheetText(), children:[s.jsx(ry, {size:13}), " Copy Sheet"]
             }), cheatSheet.length>0&&s.jsxs("button", {
+              type:"button", className:"btn btn-secondary btn-sm", onClick:printCheatSheet, title:"Print or Save as PDF for draft day", children:[s.jsx(fv, {size:13}), " Print Sheet"]
+            }), cheatSheet.length>0&&s.jsxs("button", {
               type:"button", className:"btn btn-danger btn-sm", onClick:()=> {
                 A({cheatSheet:[]});
                 setMsg("Cleared your Cheat Sheet.")
@@ -5288,12 +5482,40 @@ function d1() {
           className:"card-subtitle", children:'Your Cheat Sheet is empty. Click "+ Auto-Fill Top 50" above to start from 2027 ADPs (excluding league keepers), search players to add, or tap "+ Sheet" on any Position Board.'
         }):s.jsx("div", {
           style:{display:"flex",flexDirection:"column",gap:"0.42rem"}, children:cheatSheet.map((item, idx)=> {
-            const p=y.get(item.playerId);
-            if(!p)return null;
+            const p=resolveCheatPlayer(item);
+            const myRk=idx+1;
+            if(!p) {
+              if(csPos!=="ALL")return null;
+              return s.jsxs("div", {
+                className:"pos-row", style:{flexWrap:"wrap",gap:"0.5rem",opacity:0.8}, children:[
+                  s.jsxs("div", {
+                    style:{display:"flex",alignItems:"center",gap:"0.35rem",flexShrink:0}, children:[
+                      s.jsx("span", {className:"badge badge-neutral tabular",style:{minWidth:34,justifyContent:"center"},children:myRk}),
+                      s.jsxs("div", {
+                        className:"rank-arrows", children:[
+                        s.jsx("button", {type:"button",className:"btn btn-secondary btn-sm rank-arrow-btn",disabled:idx===0,onClick:()=>moveCheatSheet(idx, idx-1),"aria-label":"Move up",children:"▲"}),
+                        s.jsx("button", {type:"button",className:"btn btn-secondary btn-sm rank-arrow-btn",disabled:idx===cheatSheet.length-1,onClick:()=>moveCheatSheet(idx, idx+1),"aria-label":"Move down",children:"▼"})]
+                      })
+                    ]
+                  }),
+                  s.jsxs("div", {
+                    style:{minInlineSize:0,flex:"1 1 180px"}, children:[
+                      s.jsxs("div", {style:{display:"flex",alignItems:"center",gap:"0.35rem",flexWrap:"wrap"},children:[
+                        s.jsx("strong", {children:item.name||`Saved Player (#${item.playerId})`}),
+                        s.jsx("span", {className:"badge badge-amber",children:"Not in current pool"})
+                      ]}),
+                      s.jsx("div", {className:"kpi-sub",children:"Tap Refresh Live to reload 2027 MLB rosters & FantasyPros rankings, or remove this slot."})
+                    ]
+                  }),
+                  s.jsx("button", {
+                    type:"button", className:"btn btn-ghost btn-sm", onClick:()=>removeFromCheatSheet(item.playerId), "aria-label":"Remove unavailable player from cheat sheet", children:s.jsx(Dn, {size:14})
+                  })
+                ]
+              }, `missing-${item.playerId}-${idx}`);
+            }
             if(csPos!=="ALL"&&!p.positions.includes(csPos))return null;
             const keptInfo=leagueKeepers.get(p.id);
             if(csHideOff&&keptInfo)return null;
-            const myRk=idx+1;
             const adjRk=adjRankMap.get(p.id);
             const diff=adjRk?adjRk-myRk:null;
             return s.jsxs("div", {
@@ -5328,7 +5550,7 @@ function d1() {
                 style:{minInlineSize:0,flex:"1 1 180px"}, children:[
                 s.jsxs("div", {
                   style:{display:"flex",alignItems:"center",gap:"0.35rem",flexWrap:"wrap"}, children:[
-                  s.jsx("button", {type:"button",className:"player-btn",onClick:()=>g(p),children:p.name}), s.jsx("span", {className:"badge badge-sky",children:p.positions.join("/")}), s.jsx("span", {className:"kpi-sub",children:p.proTeam}), p.isProspect&&s.jsxs("span", {className:"badge badge-purple",children:["PROS #",p.prospectRank]}), keptInfo&&s.jsxs("span", {className:"badge badge-purple",children:["KEPT • ",keptInfo.teamName]})]
+                  s.jsx("button", {type:"button",className:"player-btn",onClick:()=>g(p),children:p.name}), s.jsx("span", {className:"badge badge-sky",children:p.positions.join("/")}), s.jsx("span", {className:"kpi-sub",children:p.proTeam}), p.isProspect&&p.prospectRank&&s.jsxs("span", {className:"badge badge-purple",children:["PROS #",p.prospectRank]}), keptInfo&&s.jsxs("span", {className:"badge badge-purple",children:["KEPT • ",keptInfo.teamName]})]
                 }), s.jsxs("div", {
                   className:"kpi-sub tabular", style:{marginTop:"0.15rem"}, children:[
                   "ECR #", p.ecrRank, " • ADP ", p.adp, adjRk?` • Avail #${adjRk} (Rd ${estRound(adjRk)})`:"", diff!==null&&Math.abs(diff)>=3?` • ${diff>0?`+${diff} higher than ADP`:`${diff} below ADP`}`:"", ` • Dyn ${p.dynastyScore}`]
@@ -5382,6 +5604,9 @@ function d1() {
             }, children:[
             s.jsx("input", {type:"checkbox",checked:hideKept,onChange:e=>setHideKept(e.target.checked)}),
             s.jsx("span", {children:"Hide Kept Players"})]
+          }),
+          s.jsxs("button", {
+            type:"button", className:"btn btn-secondary btn-sm", onClick:printPositionBoards, title:"Print or Save as PDF for draft day", children:[s.jsx(fv, {size:13}), " Print Boards"]
           })]
         }),
         s.jsxs("div", {

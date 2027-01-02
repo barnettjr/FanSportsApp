@@ -1,21 +1,21 @@
 /**
- * RosterIQ Service Worker (v2.9.7)
+ * RosterIQ Service Worker (v2.9.8)
  * ---------------------------------------------------------------------------
  * - Enables full Android Chrome / Edge / Samsung Internet PWA installation
  * - Strictly same-origin GET only (never intercepts MLB API, FantasyPros, or Google OAuth/Drive)
  * - Network-first with offline cache fallback so new deployments load fresh immediately
  */
 
-const CACHE_NAME = "rosteriq-shell-v2.9.7";
+const CACHE_NAME = "rosteriq-shell-v2.9.8";
 const CORE_ASSETS = [
   "./",
   "./index.html",
-  "./manifest.webmanifest",
-  "./styles.css?v=2.9.7",
-  "./js/vendor.js?v=2.9.7",
-  "./js/analytics.js?v=2.9.7",
-  "./js/engine.js?v=2.9.7",
-  "./js/app.js?v=2.9.7",
+  "./manifest.webmanifest?v=2.9.8",
+  "./styles.css?v=2.9.8",
+  "./js/vendor.js?v=2.9.8",
+  "./js/analytics.js?v=2.9.8",
+  "./js/engine.js?v=2.9.8",
+  "./js/app.js?v=2.9.8",
   "./icons/icon-192.png",
   "./icons/icon-512.png"
 ];

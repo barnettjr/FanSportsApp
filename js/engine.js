@@ -1,5 +1,5 @@
 /**
- * RosterIQ Core Engine (v2.9.7 • 2026-12-31)
+ * RosterIQ Core Engine (v2.9.8 • 2027-01-01)
  * ---------------------------------------------------------------------------
  * - Multi-source live MLB Stats API loader (current + prior season + fielding + sabermetrics)
  * - Live FantasyPros ECR, Consensus ADP, Dynasty ECR & FanGraphs Projections Loader
@@ -12,10 +12,10 @@
 import {
   computePlayerGrades,
   getProspectScoutReport
-} from "./analytics.js?v=2.9.7";
+} from "./analytics.js?v=2.9.8";
 
-const APP_VERSION = "2.9.7";
-const APP_BUILD_DATE = "2026-12-31";
+const APP_VERSION = "2.9.8";
+const APP_BUILD_DATE = "2027-01-01";
 const TWO_WAY_PITCHER_ID_OFFSET = 10000000;
 const KNOWN_TWO_WAY_MLB_IDS = new Set([660271]);
 const BATTING_STAT_KEYS = ["R", "H", "HR", "RBI", "SB", "BB", "AVG", "OBP", "SLG", "OPS"];
@@ -240,7 +240,21 @@ async function xp(o, fpApiKey = "") {
   const[A, marketRes]=await Promise.all([
     (async ()=> {
       let res=await B(f);
-      !o&&res.hitSplits.length<40&&f>2020&&(f=f-1, res=await B(f));
+      let currentDir=f===y?res.directory:null;
+      if(!o&&res.hitSplits.length<40&&f>2020) {
+        currentDir=res.directory;
+        f=f-1;
+        res=await B(f);
+      } else if(f<y) {
+        try {
+          const curRes=await fetch(`${_n}/sports/1/players?season=${y}`);
+          if(curRes.ok) {
+            const curJson=await curRes.json().catch(()=>({people:[]}));
+            currentDir=curJson?.people??[];
+          }
+        } catch {}
+      }
+      res.currentYearDirectory=Array.isArray(currentDir)?currentDir:[];
       return res;
     })(),
     fetchLiveMarketData(!1, fpApiKey || loadFpApiKey()).catch(()=>null)
@@ -318,6 +332,24 @@ async function xp(o, fpApiKey = "") {
       const keepP=pl.positions.filter(x=>x==="SP"||x==="RP");
       const base=pl.positions.filter(x=>x!=="Util"&&x!=="SP"&&x!=="RP"&&x!=="P");
       pl.positions=Array.from(new Set([...base, ...elig, ...keepP]))
+    }
+  }
+  // Always overlay current-year (e.g. 2027) MLB 40-man roster directory AFTER prior-season splits so offseason international signings (e.g. Teruaki Sato), trades, team changes & new 40-man rookies are preserved!
+  for(const d of A.currentYearDirectory??[]) {
+    if(!d.id||!d.fullName)continue;
+    const h=d.currentTeam?.id?T.get(d.currentTeam.id):void 0, p=d.primaryPosition?.abbreviation, w=p==="P"||d.primaryPosition?.type==="Pitcher", H=w?"SP":Hh(p);
+    const existing=_.get(d.id);
+    if(existing) {
+      if(h?.abbr) {
+        existing.proTeam=h.abbr;
+        existing.proTeamName=h.name||d.currentTeam?.name||existing.proTeamName;
+      }
+      if(d.currentAge)existing.age=d.currentAge;
+      if(p==="TWP")existing.isTWP=!0;
+    } else {
+      _.set(d.id, {
+        id:d.id, mlbId:d.id, name:d.fullName, proTeam:h?.abbr||"FA", proTeamName:h?.name||d.currentTeam?.name||"Free Agent", positions:[H], age:d.currentAge, batsThrows:d.batSide?.code&&d.pitchHand?.code?`${d.batSide.code}/${d.pitchHand.code}`:void 0, isPitcher:w, isHitter:!w||p==="TWP", isTWP:p==="TWP", stats:{}, recentStats:{}, volume:{ab:0,pa:0,ip:0,gs:0,gp:0}
+      });
     }
   }
   const g=Array.from(_.values()).sort((d, h)=> {
@@ -713,6 +745,8 @@ function parseFantasyProsPlayersArray(players, opts = {}) {
         }
       } else if (Number.isFinite(ecrNum) && ecrNum > 0) {
         const entry = {
+          name: rawName,
+          team: String(item.player_team_id || item.team_id || "").trim() || null,
           ecr: Math.round(ecrNum),
           avg: Number.isFinite(avgNum) && avgNum > 0 ? Number(avgNum.toFixed(1)) : Math.round(ecrNum),
           min: Number.isFinite(minNum) && minNum > 0 ? Math.round(minNum) : null,
@@ -1826,8 +1860,25 @@ function lookupFanGraphsProj(fgMap, p) {
   const nm = mu(stripTwoWaySuffix(p.baseName || p.name));
   return nm ? (fgMap[`${grp}name:${nm}`] || null) : null;
 }
+function stableMarketPlayerId(normKey, usedIds) {
+  let h = 2166136261;
+  for (let i = 0; i < normKey.length; i++) {
+    h ^= normKey.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  let id = 1000000 + ((h >>> 0) % 8900000);
+  if (usedIds) {
+    while (usedIds.has(id)) id = 1000000 + ((id - 1000000 + 1) % 8900000);
+    usedIds.add(id);
+  }
+  return id;
+}
+function titleCaseMarketName(normKey) {
+  return String(normKey || "").split(/\s+/).filter(Boolean).map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(" ");
+}
 function enrichMlbWithProspectsAndDynasty(rawPlayers, enabledCats, statMode, yahooPositions, marketData, customEcr) {
   const byName=new Map;
+  const byNorm=new Map;
   const yPos=yahooPositions||{};
   const liveEcrMap={ ...(marketData?.ecr||{}), ...(customEcr?.ecr||{}) };
   const liveAdpMap={ ...(marketData?.adp||{}), ...(customEcr?.adp||{}) };
@@ -1836,8 +1887,10 @@ function enrichMlbWithProspectsAndDynasty(rawPlayers, enabledCats, statMode, yah
   const liveFgMap=marketData?.fangraphs||{};
   const liveFpYahooPos=marketData?.fpYahooPos||{};
   const hasCustomEcr=Object.keys(customEcr?.ecr||{}).length>0;
+  const hasCustomAdp=Object.keys(customEcr?.adp||{}).length>0;
   const hasLiveEcr=Object.keys(liveEcrMap).length>0;
-  const hasLiveAdp=Object.keys(liveAdpMap).length>0;
+  const liveAdpNamedCount=Object.keys(liveAdpMap).filter(k=>!k.startsWith("mlbam:")).length;
+  const hasLiveAdp=hasCustomAdp||liveAdpNamedCount>=20;
   const hasLiveDyn=Object.keys(liveDynMap).length>0;
   const splitRaw=splitTwoWayPlayers(rawPlayers);
   const list=splitRaw.map(p=> {
@@ -1850,12 +1903,13 @@ function enrichMlbWithProspectsAndDynasty(rawPlayers, enabledCats, statMode, yah
       ...p, mlbId:getMlbPlayerId(p), positions:Array.isArray(ov)&&ov.length>0?[...ov]:(filteredFpPos&&filteredFpPos.length>0?filteredFpPos:[...p.positions]), stats:{...p.stats}, volume:{...p.volume}
     };
     byName.set(p.name.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, ""), clone);
+    byNorm.set(mu(stripTwoWaySuffix(p.baseName||p.name)), clone);
     return clone;
   });
   const prById=new Map;
   ROSTERIQ_PROSPECTS.forEach((pr, idx)=> {
     const key=pr.name.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
-    const existing=byName.get(key);
+    const existing=byName.get(key)||byNorm.get(mu(pr.name));
     const rank=idx+1;
     if(existing) {
       existing.isProspect=!0;
@@ -1870,14 +1924,53 @@ function enrichMlbWithProspectsAndDynasty(rawPlayers, enabledCats, statMode, yah
       const np= {
         id:pr.id, mlbId:pr.id, name:pr.name, proTeam:pr.proTeam, proTeamName:pr.proTeam, positions:pr.pos, age:pr.age, isPitcher:isP, isHitter:!isP, isProspect:!0, prospectRank:rank, prospectFv:pr.fv, prospectEta:pr.eta, prospectLevel:pr.lvl, stats:{}, recentStats:{}, volume:{ab:0,pa:0,ip:0,gs:0,gp:0}
       };
-      const pj=build2027Proj(np, pr, lookupFanGraphsProj(liveFgMap, np));
+      const pj=build2027Proj(np, pr, lookupFanGraphsProj(liveFpProjMap, np)||lookupFanGraphsProj(liveFgMap, np));
       np.stats=pj.stats;
       np.volume=pj.volume;
       prById.set(np.id, pr);
       if(Array.isArray(yPos[np.id])&&yPos[np.id].length>0)np.positions=[...yPos[np.id]];
+      byName.set(key, np);
+      byNorm.set(mu(pr.name), np);
       list.push(np);
     }
   });
+  // Safety net: ensure any ranked FantasyPros 2027 player (e.g. newly posted NPB/KBO signings like Teruaki Sato or top 2027 callups not yet in prior-season MLB directory) is ALWAYS present in the player pool!
+  const seenSynth=new Set;
+  const usedIds=new Set(list.map(p=>p.id));
+  const candidateMarketEntries=[
+    ...Object.entries(liveEcrMap),
+    ...Object.entries(liveDynMap)
+  ];
+  for(const[mKey, mVal]of candidateMarketEntries) {
+    if(!mKey||mKey.startsWith("mlbam:")||/\((?:batter|pitcher)\)$/i.test(mKey))continue;
+    const baseNorm=mu(stripTwoWaySuffix(mKey));
+    if(!baseNorm||!baseNorm.includes(" ")||byNorm.has(baseNorm)||seenSynth.has(baseNorm))continue;
+    const batP=liveFpProjMap[`batname:${baseNorm}`]||liveFgMap[`batname:${baseNorm}`];
+    const pitP=liveFpProjMap[`pitname:${baseNorm}`]||liveFgMap[`pitname:${baseNorm}`];
+    if(!batP&&!pitP&&(mVal?.ecr??9999)>350)continue;
+    seenSynth.add(baseNorm);
+    const parsedPos=parseYahooPosString(mVal?.positions||String(mVal?.posRank||"").replace(/[0-9]+/g, ""));
+    const isP=pitP&&!batP?!0:batP?!1:parsedPos.some(x=>x==="SP"||x==="RP");
+    const cleanPos=parsedPos.length>0
+      ? parsedPos.filter(x=>isP?(x==="SP"||x==="RP"):(x!=="SP"&&x!=="RP"))
+      : [];
+    const positions=cleanPos.length>0?cleanPos:(isP?["SP"]:["Util"]);
+    const sid=stableMarketPlayerId(baseNorm, usedIds);
+    const dispName=mVal?.name||titleCaseMarketName(mKey);
+    const teamAbbr=mVal?.team||"MLB";
+    const np={
+      id:sid, mlbId:sid, name:dispName, proTeam:teamAbbr, proTeamName:teamAbbr,
+      positions:Array.isArray(yPos[sid])&&yPos[sid].length>0?[...yPos[sid]]:positions,
+      age:void 0, isPitcher:isP, isHitter:!isP, isProspect:!1, prospectRank:void 0,
+      stats:{}, recentStats:{}, volume:{ab:0,pa:0,ip:0,gs:0,gp:0}
+    };
+    const pj=build2027Proj(np, void 0, isP?pitP:batP);
+    np.stats=pj.stats;
+    np.volume=pj.volume;
+    byName.set(dispName.toLowerCase(), np);
+    byNorm.set(baseNorm, np);
+    list.push(np);
+  }
   const projPlayers=list.map(p=> {
     const pr=prById.get(p.id);
     const extProj=lookupFanGraphsProj(liveFpProjMap, p)||lookupFanGraphsProj(liveFgMap, p);
@@ -1966,7 +2059,8 @@ function enrichMlbWithProspectsAndDynasty(rawPlayers, enabledCats, statMode, yah
     p.ecrScore=Math.round(Bi(100-Math.log(Math.max(1, p.ecrRank))*13.2, 10, 100));
     p.overallValue=Math.round(Bi((p.projScore??25)*.40+p.ecrScore*.30+(p.grades?.expectedScore??p.projScore??25)*.16+(p.dynastyScore||30)*.14+(p.scarcityBonus??0)*1.1, 10, 99));
     const adpHit=hasLiveAdp?lookupMarketEntry(liveAdpMap, p):null;
-    if(adpHit?.adp) {
+    const adpValid=adpHit?.adp&&!(p.ecrRank<=50&&adpHit.adp>400);
+    if(adpValid) {
       p.adp=adpHit.adp;
       p.adpSource="FantasyPros Live";
     }else {
