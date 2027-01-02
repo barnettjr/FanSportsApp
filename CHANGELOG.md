@@ -1,5 +1,16 @@
 # RosterIQ Changelog
 
+## v2.10.0 — 2027-01-01
+- **7 Bold Switchable CSS Theme Skins (Zero Functionality or Chip Changes):**
+  - Added an interactive **Appearance & Navigation** switcher accessible from the Top Bar, Desktop Sidebar, and Mobile **More** sheet with 7 pure-CSS skins: **Original**, **Minimalist** (Swiss/Linear), **Editorial Print** (*The Athletic* serif), **BI Dashboard** (Power BI/Looker), **Ballpark TV** (MLB Network/Statcast), **Retro Box Score** (1980s Almanac), and **Neon Terminal** (Bloomberg Quant OLED Dark).
+  - Added explicit **Color Scheme** controls (**System (Dark/Light)**, **Light**, **Dark**) backed by `<meta name="color-scheme">`, CSS `light-dark()`, a synchronous FOUC-prevention boot script in `index.html`, and cross-tab `storage` sync.
+- **3 Switchable Desktop Navigation Layouts:**
+  - **Grouped Sidebar (Default):** Organizes navigation into **In-Season**, **Preseason**, and **Research** groups with a clean, compact footer and collapsible **Sources ▾** toggle instead of a wall of text.
+  - **Full-Width Top Tabs:** Moves desktop navigation into a sleek sticky horizontal bar below the top header so wide tables and Draft Boards get full screen width.
+  - **Slim Icon Rail:** Collapses the desktop sidebar to a compact `72px` icon rail with tooltips and a 1-click expand/collapse (`»`/`«`) toggle.
+- **Strict Anti-Overflow Card & Chip Containment:**
+  - Added `min-inline-size: 0; max-inline-size: 100%;` containment across all grid tiles, cards, and chips, with smart badge/grade-strip wrapping and calibrated monospace scaling for **Neon Terminal** so long badges (`A+ → A+ • Flr A- / Ceil A+`, prospect chips, category rank pills) never spill past a card border.
+
 ## v2.9.8 — 2027-01-01
 - **Fixed Disappearing 2027 Signings & Draft Cheat Sheet Gaps (New Year Rollover Fix):**
   - Fixed a New Year's Day rollover bug in `xp()` where falling back from 2027 to 2026 MLB stats discarded the **2027 MLB 40-man roster directory**, dropping newly signed international players (such as **Teruaki Sato**) and newly promoted 2027 rookies. RosterIQ now merges the current-year (`2027`) MLB 40-man roster directory on top of the stats season (also updating offseason team changes!).

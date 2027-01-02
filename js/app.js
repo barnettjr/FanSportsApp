@@ -1,5 +1,5 @@
 /**
- * RosterIQ Application & UI Views (v2.9.8 • 2027-01-01)
+ * RosterIQ Application & UI Views (v2.10.0 • 2027-01-01)
  * ---------------------------------------------------------------------------
  * - AppProvider context with newest-wins Auto-Sync (load, focus, edits/notes, pagehide)
  * - Responsive desktop sidebar & touch-friendly mobile navigation shell
@@ -50,7 +50,7 @@ import {
   Yv,
   Dn,
   Vv
-} from "./vendor.js?v=2.9.8";
+} from "./vendor.js?v=2.10.0";
 
 import {
   APP_VERSION,
@@ -133,7 +133,7 @@ import {
   Yp,
   Gp,
   kp
-} from "./engine.js?v=2.9.8";
+} from "./engine.js?v=2.10.0";
 
 import {
   gradeMetric,
@@ -141,7 +141,81 @@ import {
   getProspectScoutReport,
   fetchPlayerDeepIntel,
   getResearchLinks
-} from "./analytics.js?v=2.9.8";
+} from "./analytics.js?v=2.10.0";
+
+const UI_SKIN_STORAGE = "rosteriq_ui_skin";
+const UI_MODE_STORAGE = "rosteriq_ui_mode";
+const UI_NAV_STORAGE = "rosteriq_nav_layout";
+
+const UI_SKINS = [
+  { id: "original", name: "Original", tag: "Classic RosterIQ", swatches: ["#090e1a", "#22c55e", "#38bdf8"], darkBar: "#0b1120", lightBar: "#f4f7fb" },
+  { id: "minimalist", name: "Minimalist", tag: "Swiss / Linear", swatches: ["#ffffff", "#171717", "#e5e5e5"], darkBar: "#09090b", lightBar: "#ffffff" },
+  { id: "editorial", name: "Editorial Print", tag: "The Athletic / Serif", swatches: ["#f8f5ee", "#1c1917", "#14532d"], darkBar: "#1c1a17", lightBar: "#fffdf9" },
+  { id: "bi", name: "BI Dashboard", tag: "Power BI / Looker", swatches: ["#0f223d", "#1d4ed8", "#e8eef5"], darkBar: "#0f1929", lightBar: "#ffffff" },
+  { id: "broadcast", name: "Ballpark TV", tag: "MLB Network / Statcast", swatches: ["#040914", "#0284c7", "#34d399"], darkBar: "#071329", lightBar: "#071329" },
+  { id: "retro", name: "Retro Box Score", tag: "1980s Almanac", swatches: ["#1b4332", "#ece4d3", "#d97706"], darkBar: "#1b4332", lightBar: "#1b4332" },
+  { id: "terminal", name: "Neon Terminal", tag: "Bloomberg Quant (Dark)", swatches: ["#000000", "#4ade80", "#fb923c"], darkBar: "#040807", lightBar: "#040807", darkOnly: !0 }
+];
+
+const NAV_LAYOUTS = [
+  { id: "grouped", label: "Grouped Sidebar" },
+  { id: "topbar", label: "Top Tabs" },
+  { id: "rail", label: "Slim Rail" }
+];
+
+const NAV_GROUPS = [
+  { label: "In-Season", ids: ["dashboard", "roster", "waivers", "trades"] },
+  { label: "Preseason", ids: ["draft", "keepers"] },
+  { label: "Research", ids: ["leaderboard", "dynasty", "notes"] }
+];
+
+function readSavedSkin() {
+  try {
+    const v = localStorage.getItem(UI_SKIN_STORAGE);
+    return UI_SKINS.some(x => x.id === v) ? v : "original";
+  } catch { return "original"; }
+}
+function readSavedMode() {
+  try {
+    const v = localStorage.getItem(UI_MODE_STORAGE);
+    return v === "light" || v === "dark" ? v : "system";
+  } catch { return "system"; }
+}
+function readSavedNav() {
+  try {
+    const v = localStorage.getItem(UI_NAV_STORAGE);
+    return NAV_LAYOUTS.some(x => x.id === v) ? v : "grouped";
+  } catch { return "grouped"; }
+}
+function applyAppearanceToDom(skin, mode, nav, railExpanded) {
+  if (typeof document === "undefined") return;
+  const r = document.documentElement;
+  r.dataset.skin = skin;
+  r.dataset.mode = mode;
+  r.dataset.nav = nav;
+  r.dataset.railExpanded = railExpanded ? "true" : "false";
+  const cs = skin === "terminal" ? "dark" : (mode === "light" || mode === "dark" ? mode : "light dark");
+  const mc = document.querySelector('meta[name="color-scheme"]');
+  if (mc) mc.content = cs;
+  const skinMeta = UI_SKINS.find(x => x.id === skin) || UI_SKINS[0];
+  const prefersDark = typeof window !== "undefined" && window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+  const isDark = skin === "terminal" || mode === "dark" || (mode === "system" && prefersDark);
+  const tc = document.querySelector('meta[name="theme-color"]');
+  if (tc) tc.content = isDark ? skinMeta.darkBar : skinMeta.lightBar;
+}
+function PaletteIcon({ size = 15 }) {
+  return s.jsxs("svg", {
+    xmlns: "http://www.w3.org/2000/svg", width: size, height: size, viewBox: "0 0 24 24",
+    fill: "none", stroke: "currentColor", strokeWidth: "2", strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": "true",
+    children: [
+      s.jsx("circle", { cx: "13.5", cy: "6.5", r: ".5", fill: "currentColor" }),
+      s.jsx("circle", { cx: "17.5", cy: "10.5", r: ".5", fill: "currentColor" }),
+      s.jsx("circle", { cx: "8.5", cy: "7.5", r: ".5", fill: "currentColor" }),
+      s.jsx("circle", { cx: "6.5", cy: "12.5", r: ".5", fill: "currentColor" }),
+      s.jsx("path", { d: "M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z" })
+    ]
+  });
+}
 
 const sy=L.createContext(null);
 function Vp({children:o}) {
@@ -154,6 +228,50 @@ function Vp({children:o}) {
   V.current=A;
   gRef.current=g;
   const [fpMarketOverride, setFpMarketOverride]=L.useState(()=>loadFpMarketCache());
+  const [uiSkin, setUiSkinState]=L.useState(()=>readSavedSkin());
+  const [uiMode, setUiModeState]=L.useState(()=>readSavedMode());
+  const [navLayout, setNavLayoutState]=L.useState(()=>readSavedNav());
+  const [railExpanded, setRailExpanded]=L.useState(!1);
+  const [isAppearanceOpen, setAppearanceOpen]=L.useState(!1);
+  const [osPrefersDark, setOsPrefersDark]=L.useState(()=>typeof window<"u"&&window.matchMedia?window.matchMedia("(prefers-color-scheme: dark)").matches:!0);
+  const setUiSkin=L.useCallback(nextSkin=> {
+    const valid=UI_SKINS.some(x=>x.id===nextSkin)?nextSkin:"original";
+    setUiSkinState(valid);
+    try { localStorage.setItem(UI_SKIN_STORAGE, valid); } catch {}
+  }, []);
+  const setUiMode=L.useCallback(nextMode=> {
+    const valid=nextMode==="light"||nextMode==="dark"?nextMode:"system";
+    setUiModeState(valid);
+    try {
+      if(valid==="system")localStorage.removeItem(UI_MODE_STORAGE);
+      else localStorage.setItem(UI_MODE_STORAGE, valid);
+    } catch {}
+  }, []);
+  const setNavLayout=L.useCallback(nextNav=> {
+    const valid=NAV_LAYOUTS.some(x=>x.id===nextNav)?nextNav:"grouped";
+    setNavLayoutState(valid);
+    if(valid!=="rail")setRailExpanded(!1);
+    try { localStorage.setItem(UI_NAV_STORAGE, valid); } catch {}
+  }, []);
+  L.useEffect(()=> {
+    applyAppearanceToDom(uiSkin, uiMode, navLayout, railExpanded);
+  }, [uiSkin, uiMode, navLayout, railExpanded, osPrefersDark]);
+  L.useEffect(()=> {
+    if(typeof window==="undefined")return;
+    const mq=window.matchMedia?window.matchMedia("(prefers-color-scheme: dark)"):null;
+    const onMq=e=>setOsPrefersDark(!!e.matches);
+    if(mq?.addEventListener)mq.addEventListener("change", onMq);
+    const onStorage=e=> {
+      if(e.key===UI_SKIN_STORAGE)setUiSkinState(readSavedSkin());
+      if(e.key===UI_MODE_STORAGE)setUiModeState(readSavedMode());
+      if(e.key===UI_NAV_STORAGE)setNavLayoutState(readSavedNav());
+    };
+    window.addEventListener("storage", onStorage);
+    return()=> {
+      if(mq?.removeEventListener)mq.removeEventListener("change", onMq);
+      window.removeEventListener("storage", onStorage);
+    };
+  }, []);
   const effectiveMarketData=L.useMemo(()=>{
     const base=y?.marketData||null;
     if(!fpMarketOverride)return base;
@@ -647,7 +765,7 @@ function Vp({children:o}) {
   }, []), wn=L.useCallback(F=>{_(F)}, []), Un=L.useCallback(()=>{j(null),J(null),B(null)}, []);
   return s.jsx(sy.Provider, {
     value: {
-      mlbDb:y, mlbPlayers:te, playersById:ie, statMode, setStatMode, updateDraftPlan:F=>_(K=>({
+      mlbDb:y, mlbPlayers:te, playersById:ie, statMode, setStatMode, uiSkin, setUiSkin, uiMode, setUiMode, navLayout, setNavLayout, railExpanded, setRailExpanded, isAppearanceOpen, setAppearanceOpen, osPrefersDark, updateDraftPlan:F=>_(K=>({
         ...K, draftPlan:{...K.draftPlan,...(typeof F=="function"?F(K.draftPlan):F)}
       })), setPlayerPositions:(pid, posArr)=>_(K=> {
         const yp= {
@@ -1162,62 +1280,92 @@ function Xh({size:o=36}) {
 }
 function Qv({children:o}) {
   const {
-    mlbDb:y, mlbPlayers:f, isLoadingMlb:r, mlbError:S, refreshMlbStats:T, league:B, activeTab:A, setActiveTab:_, driveConfig:g, driveSignedIn:d, syncStatus, syncSmartDrive, isDriveBusy, setDriveModalOpen:h, setArchiveModalOpen, canInstallPwa, installPwa, notice:p, errorMsg:w, clearMessages:H, statMode, setStatMode
+    mlbDb:y, mlbPlayers:f, isLoadingMlb:r, mlbError:S, refreshMlbStats:T, league:B, activeTab:A, setActiveTab:_, driveConfig:g, driveSignedIn:d, syncStatus, syncSmartDrive, isDriveBusy, setDriveModalOpen:h, setArchiveModalOpen, canInstallPwa, installPwa, notice:p, errorMsg:w, clearMessages:H, statMode, setStatMode, uiSkin, uiMode, navLayout, railExpanded, setRailExpanded, setAppearanceOpen
   }
   =zl(), isMobile=useIsMobile(), [moreOpen, setMoreOpen]=L.useState(!1), U=new Date().getFullYear(), j=[U, U-1, U-2];
   const pinnedTabs=Zh.filter(t=>MOBILE_PINNED_IDS.includes(t.id));
   const moreTabs=Zh.filter(t=>!MOBILE_PINNED_IDS.includes(t.id));
   const isInMore=moreTabs.some(t=>t.id===A);
   const activeTabMeta=Zh.find(t=>t.id===A);
+  const activeSkinMeta=UI_SKINS.find(x=>x.id===uiSkin)||UI_SKINS[0];
+  const tabById=L.useMemo(()=>new Map(Zh.map(t=>[t.id, t])), []);
   const yahooUrl=buildYahooLeagueUrl(B.yahooLeagueId);
   return s.jsxs("div", {
     className:"app-shell", children:[s.jsxs("aside", {
       className:"desktop-sidebar", "aria-label":"Primary navigation", children:[s.jsxs("div", {
-        className:"brand-header", children:[s.jsx(Xh, {size:36}),
-        s.jsxs("div", {
-          children:[s.jsx("div", {className:"brand-title",children:"RosterIQ"}),
-          s.jsxs("div", {className:"brand-sub",children:["MLB Keeper Command Center • v",APP_VERSION]})]
+        className:"brand-header", children:[s.jsxs("div", {
+          className:"brand-header-main", children:[s.jsx(Xh, {size:36}),
+          s.jsxs("div", {
+            className:"brand-text-block", children:[s.jsx("div", {className:"brand-title",children:"RosterIQ"}),
+            s.jsxs("div", {className:"brand-sub",children:["MLB Keeper HQ • v",APP_VERSION]})]
+          })]
+        }),
+        s.jsx("button", {
+          type:"button", className:"rail-toggle-btn", onClick:()=>setRailExpanded(v=>!v), title:railExpanded?"Collapse Slim Rail":"Expand Slim Rail", "aria-label":railExpanded?"Collapse navigation sidebar":"Expand navigation sidebar", children:railExpanded?"«":"»"
         })]
       }),
       s.jsx("nav", {
-        className:"sidebar-nav", children:Zh.map(O=> {
-          const J=O.icon;
-          return s.jsxs("button", {
-            type:"button", className:`nav-item ${A===O.id?"active":""}`, "aria-current":A===O.id?"page":void 0, onClick:()=>_(O.id), children:[s.jsx(J, {size:18}),
-            s.jsx("span", {children:O.label})]
-          }, O.id)
-        })
+        className:"sidebar-nav", children:NAV_GROUPS.map(grp=>s.jsxs("div", {
+          className:"sidebar-group", children:[
+            s.jsx("div", {className:"sidebar-group-label",children:grp.label}),
+            grp.ids.map(id=> {
+              const O=tabById.get(id);
+              if(!O)return null;
+              const J=O.icon;
+              return s.jsxs("button", {
+                type:"button", className:`nav-item ${A===O.id?"active":""}`, title:O.label, "aria-label":O.label, "aria-current":A===O.id?"page":void 0, onClick:()=>_(O.id), children:[s.jsx(J, {size:18}),
+                s.jsx("span", {className:"nav-item-label",children:O.label})]
+              }, O.id)
+            })
+          ]
+        }, grp.label))
       }),
       s.jsxs("div", {
         className:"sidebar-footer", children:[
         yahooUrl&&s.jsxs("a", {
-          href:yahooUrl, target:"_blank", rel:"noreferrer", className:"btn btn-secondary", style:{justifyContent:"space-between",textDecoration:"none"}, children:[s.jsxs("span", {
-            style:{display:"inline-flex",alignItems:"center",gap:"0.45rem"}, children:[s.jsx(oy, {size:16,className:"text-purple"}), "Yahoo Fantasy League"]
+          href:yahooUrl, target:"_blank", rel:"noreferrer", className:"btn btn-secondary", title:"Open Yahoo Fantasy League", style:{justifyContent:"space-between",textDecoration:"none"}, children:[s.jsxs("span", {
+            style:{display:"inline-flex",alignItems:"center",gap:"0.4rem"}, children:[s.jsx(oy, {size:15,className:"text-purple"}), s.jsx("span", {className:"sidebar-footer-label",children:"Yahoo League"})]
           }),
-          s.jsx("span", {className:"badge badge-purple",children:"Open ↗"})]
+          s.jsx("span", {className:"badge badge-purple sidebar-footer-label",children:"↗"})]
         }),
         canInstallPwa&&s.jsxs("button", {
-          type:"button", className:"btn btn-primary", style:{justifyContent:"space-between"}, onClick:()=>void installPwa(), children:[s.jsxs("span", {
-            style:{display:"inline-flex",alignItems:"center",gap:"0.45rem"}, children:[s.jsx(fv, {size:16}), "Install RosterIQ App"]
+          type:"button", className:"btn btn-primary", title:"Install RosterIQ App", style:{justifyContent:"space-between"}, onClick:()=>void installPwa(), children:[s.jsxs("span", {
+            style:{display:"inline-flex",alignItems:"center",gap:"0.4rem"}, children:[s.jsx(fv, {size:15}), s.jsx("span", {className:"sidebar-footer-label",children:"Install App"})]
           }),
-          s.jsx("span", {className:"badge badge-neutral",children:"PWA"})]
+          s.jsx("span", {className:"badge badge-neutral sidebar-footer-label",children:"PWA"})]
+        }),
+        s.jsxs("div", {
+          className:"sidebar-footer-grid", children:[
+            s.jsxs("button", {
+              type:"button", className:"btn btn-secondary", title:`Appearance & Themes (${activeSkinMeta.name})`, onClick:()=>setAppearanceOpen(!0), children:[s.jsx(PaletteIcon, {size:15}),
+              s.jsx("span", {className:"sidebar-footer-label",children:"Themes"})]
+            }),
+            s.jsxs("button", {
+              type:"button", className:"btn btn-secondary", title:`Season Archive (${B.season})`, onClick:()=>setArchiveModalOpen(!0), children:[s.jsx(fv, {size:15}),
+              s.jsx("span", {className:"sidebar-footer-label",children:"Archive"})]
+            })
+          ]
         }),
         s.jsxs("button", {
-          type:"button", className:"btn btn-secondary", style:{justifyContent:"space-between"}, onClick:()=>setArchiveModalOpen(!0), children:[s.jsxs("span", {
-            style:{display:"inline-flex",alignItems:"center",gap:"0.45rem"}, children:[s.jsx(fv, {size:16}), "Season Archive"]
-          }),
-          s.jsxs("span", {className:"badge badge-neutral tabular",children:[B.season," • ",(B.seasonArchives||[]).length]})]
-        }),
-        s.jsxs("button", {
-          type:"button", className:"btn btn-secondary", style:{justifyContent:"space-between"}, onClick:()=>h(!0), children:[s.jsxs("span", {
-            style:{display:"inline-flex",alignItems:"center",gap:"0.45rem"}, children:[s.jsx(Vh, {size:16}), "Google Drive Sync"]
+          type:"button", className:"btn btn-secondary", title:"Google Drive Auto-Sync", style:{justifyContent:"space-between"}, onClick:()=>h(!0), children:[s.jsxs("span", {
+            style:{display:"inline-flex",alignItems:"center",gap:"0.4rem"}, children:[s.jsx(Vh, {size:15}), s.jsx("span", {className:"sidebar-footer-label",children:"Drive Sync"})]
           }),
           s.jsx("span", {
-            className:`badge ${d?"badge-green":g.clientId?"badge-sky":"badge-neutral"}`, children:d?"Synced":g.clientId?"Ready":"Setup"
+            className:`badge sidebar-footer-label ${d?"badge-green":g.clientId?"badge-sky":"badge-neutral"}`, children:d?"Synced":g.clientId?"Ready":"Setup"
           })]
         }),
-        s.jsx("div", {
-          className:"brand-sub", style:{paddingInline:"0.25rem"}, children:f.length>0?`Sources: ${(y?.sources||[`MLB ${y?.season}`,"2027 ECR"]).join(" • ")} (${f.length.toLocaleString()} players)`:"Loading multi-source MLB data…"
+        s.jsxs("details", {
+          className:"sidebar-sources-details", children:[
+            s.jsxs("summary", {
+              children:[
+                s.jsx("span", {children:f.length>0?`${f.length.toLocaleString()} MLB Players`:"Loading MLB data…"}),
+                s.jsx("span", {children:"Sources ▾"})
+              ]
+            }),
+            s.jsx("div", {
+              className:"sidebar-sources-body", children:f.length>0?(y?.sources||[`MLB ${y?.season}`,"2027 ECR"]).join(" • "):"Fetching multi-source MLB & FantasyPros data…"
+            })
+          ]
         })]
       })]
     }),
@@ -1251,7 +1399,18 @@ function Qv({children:o}) {
           className:"top-bar-actions", children:[canInstallPwa&&s.jsxs("button", {
             type:"button", className:"btn btn-primary btn-sm", onClick:()=>void installPwa(), "aria-label":"Install RosterIQ app", title:"Install RosterIQ to your home screen", children:[s.jsx(fv, {size:15}),
             s.jsx("span", {children:"Install"})]
-          }), !isMobile&&s.jsxs("button", {
+          }),
+          !isMobile&&navLayout==="topbar"&&yahooUrl&&s.jsxs("a", {
+            href:yahooUrl, target:"_blank", rel:"noreferrer", className:"btn btn-secondary btn-sm", style:{textDecoration:"none"}, title:"Open Yahoo Fantasy League", children:[s.jsx(oy, {size:14,className:"text-purple"}), s.jsx("span", {children:"Yahoo ↗"})]
+          }),
+          !isMobile&&navLayout==="topbar"&&s.jsxs("button", {
+            type:"button", className:"btn btn-secondary btn-sm", onClick:()=>setArchiveModalOpen(!0), title:`Season Archive (${B.season})`, children:[s.jsx(fv, {size:14}), s.jsx("span", {children:"Archive"})]
+          }),
+          s.jsxs("button", {
+            type:"button", className:"btn btn-secondary btn-sm", onClick:()=>setAppearanceOpen(!0), "aria-label":"Appearance, CSS themes, and navigation settings", title:`Theme: ${activeSkinMeta.name} — click to switch CSS skin or navigation`, children:[s.jsx(PaletteIcon, {size:15}),
+            s.jsx("span", {className:"top-bar-theme-label",children:activeSkinMeta.name})]
+          }),
+          !isMobile&&s.jsxs("button", {
             type:"button", className:"btn btn-secondary btn-sm", onClick:()=>void T(y?.season), disabled:r, "aria-label":"Refresh live MLB stats and FantasyPros ECR", title:"Pull latest live MLB stats, FantasyPros ECR/ADP/Dynasty, and FanGraphs projections", children:[s.jsx(Sv, {size:15,className:r?"spin":""}),
             s.jsx("span", {className:"top-bar-refresh-label",children:r?"Loading…":"Refresh Live"})]
           }),
@@ -1264,6 +1423,21 @@ function Qv({children:o}) {
             })]
           })]
         })]
+      }),
+      s.jsx("nav", {
+        className:"desktop-top-tabs", "aria-label":"Desktop top navigation", children:NAV_GROUPS.map((grp, gIdx)=>s.jsxs(s.Fragment, {
+          children:[
+            gIdx>0&&s.jsx("span", {className:"desktop-top-tab-sep","aria-hidden":"true"}),
+            grp.ids.map(id=> {
+              const O=tabById.get(id);
+              if(!O)return null;
+              const J=O.icon;
+              return s.jsxs("button", {
+                type:"button", className:`desktop-top-tab ${A===O.id?"active":""}`, "aria-current":A===O.id?"page":void 0, onClick:()=>_(O.id), children:[s.jsx(J, {size:15}), s.jsx("span", {children:O.label})]
+              }, O.id);
+            })
+          ]
+        }, grp.label))
       }),
       s.jsxs("main", {
         className:"content-area", children:[r&&f.length===0&&s.jsx("div", {
@@ -1338,6 +1512,17 @@ function Qv({children:o}) {
                 ]
               }),
               s.jsxs("span", {className:"badge badge-purple",children:[s.jsx(oy, {size:13}), " Open ↗"]})
+            ]
+          }),
+          s.jsxs("button", {
+            type:"button", className:"m-player-card", style:{flexDirection:"row",alignItems:"center",justifyContent:"space-between",textAlign:"left"}, onClick:()=>{setMoreOpen(!1);setAppearanceOpen(!0)}, children:[
+              s.jsxs("div", {
+                children:[
+                  s.jsx("div", {style:{fontWeight:700,fontSize:"0.86rem"},children:"Appearance & CSS Themes"}),
+                  s.jsxs("div", {className:"kpi-sub",children:["7 switchable skins • Light / Dark / Auto"]})
+                ]
+              }),
+              s.jsxs("span", {className:"badge badge-green",children:[s.jsx(PaletteIcon, {size:13}), " ", activeSkinMeta.name, uiSkin==="terminal"?"":` (${uiMode==="system"?"Auto":uiMode})`]})
             ]
           }),
           s.jsxs("button", {
@@ -6374,6 +6559,160 @@ function s1() {
     case"notes":return s.jsx(i1, {})
   }
 }
+function AppearanceModal() {
+  const {
+    isAppearanceOpen, setAppearanceOpen, uiSkin, setUiSkin, uiMode, setUiMode, navLayout, setNavLayout, osPrefersDark
+  } = zl();
+  const dlgRef = L.useRef(null);
+  const isMobile = useIsMobile();
+  L.useEffect(() => {
+    const el = dlgRef.current;
+    if (!el) return;
+    if (isAppearanceOpen) { if (!el.open) el.showModal(); }
+    else if (el.open) el.close();
+  }, [isAppearanceOpen]);
+  L.useEffect(() => {
+    const el = dlgRef.current;
+    if (!el || "closedBy" in HTMLDialogElement.prototype) return;
+    let out = !1;
+    const isOut = e => {
+      const r = el.getBoundingClientRect();
+      return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+    };
+    const dn = e => { out = isOut(e); };
+    const up = e => { if (out && isOut(e)) el.close(); };
+    el.addEventListener("pointerdown", dn);
+    el.addEventListener("pointerup", up);
+    return () => { el.removeEventListener("pointerdown", dn); el.removeEventListener("pointerup", up); };
+  }, []);
+  const isTerminal = uiSkin === "terminal";
+  return s.jsxs("dialog", {
+    ref: dlgRef, className: "app-dialog", "aria-labelledby": "appearance-dialog-title",
+    onClose: () => { if (dlgRef.current) dlgRef.current.returnValue = ""; setAppearanceOpen(!1); },
+    closedby: "any",
+    children: [
+      s.jsxs("div", {
+        className: "dialog-header",
+        children: [
+          s.jsxs("div", {
+            children: [
+              s.jsxs("h1", {
+                id: "appearance-dialog-title", className: "dialog-title",
+                style: { display: "flex", alignItems: "center", gap: "0.45rem" },
+                children: [s.jsx(PaletteIcon, { size: 19 }), "Appearance & Navigation"]
+              }),
+              s.jsx("p", {
+                className: "card-subtitle",
+                children: "Switch CSS skins, Light/Dark mode, and desktop navigation — zero features or player chips removed."
+              })
+            ]
+          }),
+          s.jsx("button", {
+            type: "button", className: "dialog-close-btn", onClick: () => dlgRef.current?.close(),
+            "aria-label": "Close Appearance settings", children: s.jsx(Dn, { size: 22 })
+          })
+        ]
+      }),
+      s.jsxs("div", {
+        className: "dialog-body",
+        children: [
+          s.jsxs("section", {
+            style: { display: "flex", flexDirection: "column", gap: "0.55rem" },
+            children: [
+              s.jsx("h2", { style: { fontSize: "0.9rem" }, children: "1. CSS Theme Skin (7 Options)" }),
+              s.jsx("div", {
+                className: "theme-skin-grid",
+                children: UI_SKINS.map(sk => s.jsxs("button", {
+                  type: "button",
+                  className: `theme-skin-card ${uiSkin === sk.id ? "active" : ""}`,
+                  "aria-pressed": uiSkin === sk.id,
+                  onClick: () => setUiSkin(sk.id),
+                  children: [
+                    s.jsx("div", {
+                      className: "theme-swatch-row",
+                      children: sk.swatches.map((hex, i) => s.jsx("span", {
+                        className: "theme-swatch-dot", style: { background: hex }
+                      }, `${sk.id}-${i}`))
+                    }),
+                    s.jsx("div", { className: "theme-skin-name", children: sk.name }),
+                    s.jsx("div", { className: "theme-skin-tag", children: sk.tag })
+                  ]
+                }, sk.id))
+              })
+            ]
+          }),
+          s.jsxs("section", {
+            style: { display: "flex", flexDirection: "column", gap: "0.5rem" },
+            children: [
+              s.jsxs("div", {
+                style: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.5rem", flexWrap: "wrap" },
+                children: [
+                  s.jsx("h2", { style: { fontSize: "0.9rem" }, children: "2. Color Scheme" }),
+                  isTerminal && s.jsx("span", { className: "badge badge-amber", children: "Neon Terminal is OLED Dark-only" })
+                ]
+              }),
+              s.jsx("div", {
+                className: "appearance-seg", role: "group", "aria-label": "Color scheme mode",
+                children: [
+                  { id: "system", label: `System (${osPrefersDark ? "Dark" : "Light"})` },
+                  { id: "light", label: "☀ Light", disabled: isTerminal },
+                  { id: "dark", label: "☾ Dark" }
+                ].map(m => s.jsx("button", {
+                  type: "button",
+                  className: `appearance-seg-btn ${(isTerminal ? m.id === "dark" : uiMode === m.id) ? "active" : ""}`,
+                  disabled: !!m.disabled,
+                  "aria-pressed": isTerminal ? m.id === "dark" : uiMode === m.id,
+                  onClick: () => setUiMode(m.id),
+                  children: m.label
+                }, m.id))
+              })
+            ]
+          }),
+          !isMobile && s.jsxs("section", {
+            style: { display: "flex", flexDirection: "column", gap: "0.5rem" },
+            children: [
+              s.jsx("h2", { style: { fontSize: "0.9rem" }, children: "3. Desktop Navigation Style" }),
+              s.jsx("div", {
+                className: "appearance-seg", role: "group", "aria-label": "Desktop navigation layout",
+                children: NAV_LAYOUTS.map(nl => s.jsx("button", {
+                  type: "button",
+                  className: `appearance-seg-btn ${navLayout === nl.id ? "active" : ""}`,
+                  "aria-pressed": navLayout === nl.id,
+                  onClick: () => setNavLayout(nl.id),
+                  children: nl.label
+                }, nl.id))
+              }),
+              s.jsx("p", {
+                className: "card-subtitle",
+                children: navLayout === "grouped"
+                  ? "Grouped Sidebar organizes tabs into In-Season, Preseason, and Research with a tidy footer."
+                  : navLayout === "topbar"
+                    ? "Full-Width Top Tabs hides the sidebar so tables and Draft Planner get maximum screen width."
+                    : "Slim Icon Rail collapses the sidebar to 72px icons with a 1-click » expand button."
+              })
+            ]
+          })
+        ]
+      }),
+      s.jsxs("div", {
+        className: "dialog-footer",
+        children: [
+          s.jsx("button", {
+            type: "button", className: "btn btn-ghost btn-sm",
+            onClick: () => { setUiSkin("original"); setUiMode("system"); setNavLayout("grouped"); },
+            children: "Reset to Original"
+          }),
+          s.jsx("button", {
+            type: "button", className: "btn btn-primary btn-sm",
+            onClick: () => dlgRef.current?.close(),
+            children: "Done"
+          })
+        ]
+      })
+    ]
+  });
+}
+
 function u1() {
   return s.jsxs(Vp, {
     children:[s.jsx(Qv, {
@@ -6381,7 +6720,8 @@ function u1() {
     }),
     s.jsx(Xv, {}),
     s.jsx(Kv, {}),
-    s.jsx(SeasonArchiveModal, {})]
+    s.jsx(SeasonArchiveModal, {}),
+    s.jsx(AppearanceModal, {})]
   })
 }
 vp.createRoot(document.getElementById("root")).render(s.jsx(op.StrictMode, {

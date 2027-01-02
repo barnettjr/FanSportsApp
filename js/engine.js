@@ -1,5 +1,5 @@
 /**
- * RosterIQ Core Engine (v2.9.8 • 2027-01-01)
+ * RosterIQ Core Engine (v2.10.0 • 2027-01-01)
  * ---------------------------------------------------------------------------
  * - Multi-source live MLB Stats API loader (current + prior season + fielding + sabermetrics)
  * - Live FantasyPros ECR, Consensus ADP, Dynasty ECR & FanGraphs Projections Loader
@@ -12,9 +12,9 @@
 import {
   computePlayerGrades,
   getProspectScoutReport
-} from "./analytics.js?v=2.9.8";
+} from "./analytics.js?v=2.10.0";
 
-const APP_VERSION = "2.9.8";
+const APP_VERSION = "2.10.0";
 const APP_BUILD_DATE = "2027-01-01";
 const TWO_WAY_PITCHER_ID_OFFSET = 10000000;
 const KNOWN_TWO_WAY_MLB_IDS = new Set([660271]);
